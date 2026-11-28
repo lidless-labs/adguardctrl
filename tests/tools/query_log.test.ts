@@ -27,34 +27,52 @@ describe("adguard_query_log", () => {
     expect(fake.requests[0].path).toBe("/control/querylog?limit=5&reason=Rewrite&reason=RewriteRule");
   });
 
-  it("uses a partial domain server search and locally matches a partial client name", async () => {
+  const toolFor = () => createAdguardQueryLogTool(() => new AdGuardClient({ url: fake!.baseUrl, username: "u", password: "p" }));
+
+  it("sends client as the server search and filters the domain locally", async () => {
     const entries = [
-      { client: "192.0.2.5", client_id: "device-001", client_info: { name: "Example Tablet" }, question: { name: "Ads.Example.org" } },
-      { client: "192.0.2.6", client_id: "tablet-2", client_info: { name: "Example Tablet" }, question: { name: "news.invalid" } },
-      { client: "192.0.2.6", client_info: { name: "Office PC" }, question: { name: "ads.example.org" } },
+      { client: "192.0.2.5", client_info: { name: "Example Tablet" }, question: { name: "Ads.Example.org" } },
+      { client: "192.0.2.5", client_info: { name: "Example Tablet" }, question: { name: "news.invalid" } },
     ];
     fake = await startFakeAdGuard([
-      { method: "GET", path: "/control/querylog?limit=200&search=example.org", status: 200, body: { data: entries } },
+      { method: "GET", path: "/control/querylog?limit=200&search=TABLET", status: 200, body: { data: entries } },
     ]);
-    const tool = createAdguardQueryLogTool(() => new AdGuardClient({ url: fake!.baseUrl, username: "u", password: "p" }));
-    const result = await tool.execute("id", { limit: 50, client: "Tablet", domain: "example.org" });
-    const payload = JSON.parse(result.content[0].text);
-    expect(fake.requests[0].path).toBe("/control/querylog?limit=200&search=example.org");
+    const payload = JSON.parse((await toolFor().execute("id", { limit: 50, client: "TABLET", domain: "example.ORG" })).content[0].text);
+    expect(fake.requests[0].path).toBe("/control/querylog?limit=200&search=TABLET");
     expect(fake.requests[0].path).not.toMatch(/search=[^&]*(?:\+|%20)/);
     expect(payload.data).toEqual([entries[0]]);
     expect(payload.truncated).toBe(false);
   });
 
-  it("keeps matches with an anonymized client and no client_info", async () => {
-    const entry = { client: "192.0.2.0", question: { name: "ads.example.org" } };
+  it("keeps a server client match whose IP was anonymized and client_info dropped", async () => {
+    const entry = { client: "192.0.0.0", question: { name: "ads.example.org" } };
     fake = await startFakeAdGuard([
-      { method: "GET", path: "/control/querylog?limit=4&search=ads.example.org", status: 200, body: { data: [entry] } },
+      { method: "GET", path: "/control/querylog?limit=4&search=192.0.2.5", status: 200, body: { data: [entry] } },
     ]);
-    const tool = createAdguardQueryLogTool(() => new AdGuardClient({ url: fake!.baseUrl, username: "u", password: "p" }));
-    const result = await tool.execute("id", { limit: 1, client: "192.0.2", domain: "ads.example.org" });
-    const payload = JSON.parse(result.content[0].text);
-    expect(fake.requests[0].path).toBe("/control/querylog?limit=4&search=ads.example.org");
+    const payload = JSON.parse((await toolFor().execute("id", { limit: 1, client: "192.0.2.5", domain: "ads.example.org" })).content[0].text);
     expect(payload.data).toEqual([entry]);
+  });
+
+  it("drops a server match that only came from the query name", async () => {
+    const byName = { client: "192.0.2.9", client_info: { name: "Office PC" }, question: { name: "ads.example.org" } };
+    const byClient = { client: "192.0.2.7", client_id: "ADS-laptop", question: { name: "ads.example.org" } };
+    fake = await startFakeAdGuard([
+      { method: "GET", path: "/control/querylog?limit=8&search=ads", status: 200, body: { data: [byName, byClient] } },
+    ]);
+    const payload = JSON.parse((await toolFor().execute("id", { limit: 2, client: "ads", domain: "example.org" })).content[0].text);
+    expect(payload.data).toEqual([byClient]);
+  });
+
+  it("treats a quoted domain as an exact match", async () => {
+    const entries = [
+      { client: "192.0.2.5", question: { name: "example.org" } },
+      { client: "192.0.2.5", question: { name: "ads.example.org" } },
+    ];
+    fake = await startFakeAdGuard([
+      { method: "GET", path: "/control/querylog?limit=8&search=192.0.2.5", status: 200, body: { data: entries } },
+    ]);
+    const payload = JSON.parse((await toolFor().execute("id", { limit: 2, client: "192.0.2.5", domain: '"Example.org"' })).content[0].text);
+    expect(payload.data).toEqual([entries[0]]);
   });
 
   it("matches a Unicode domain against its punycode name and unicode_name", async () => {
@@ -63,30 +81,22 @@ describe("adguard_query_log", () => {
       { client: "192.0.2.5", question: { name: "other.example", unicode_name: "bücher.example" } },
     ];
     fake = await startFakeAdGuard([
-      { method: "GET", path: "/control/querylog?limit=8&search=b%C3%BCcher.example", status: 200, body: { data: entries } },
+      { method: "GET", path: "/control/querylog?limit=8&search=192.0.2.5", status: 200, body: { data: entries } },
     ]);
-    const tool = createAdguardQueryLogTool(() => new AdGuardClient({ url: fake!.baseUrl, username: "u", password: "p" }));
-    const result = await tool.execute("id", { limit: 2, client: "192.0.2", domain: "bücher.example" });
-    const payload = JSON.parse(result.content[0].text);
-    expect(fake.requests[0].path).toBe("/control/querylog?limit=8&search=b%C3%BCcher.example");
+    const payload = JSON.parse((await toolFor().execute("id", { limit: 2, client: "192.0.2.5", domain: "bücher.example" })).content[0].text);
     expect(payload.data).toEqual(entries);
   });
 
-  it("reports truncation when the default over-fetch batch is full", async () => {
-    const entries = Array.from({ length: 200 }, (_, index) => ({
-      client: "192.0.2.5",
-      client_info: { name: index < 2 ? "Example Tablet" : "Other Client" },
-      question: { name: "ads.example.org" },
-    }));
+  it.each([[undefined, 200, 50], [10, 40, 10]])("slices to limit and reports truncation (limit %s)", async (limit, fetchLimit, expected) => {
+    const entries = Array.from({ length: fetchLimit }, () => ({ client: "192.0.2.5", question: { name: "ads.example.org" } }));
     fake = await startFakeAdGuard([
-      { method: "GET", path: "/control/querylog?limit=200&search=example.org", status: 200, body: { data: entries } },
+      { method: "GET", path: `/control/querylog?limit=${fetchLimit}&search=192.0.2.5`, status: 200, body: { data: entries } },
     ]);
-    const tool = createAdguardQueryLogTool(() => new AdGuardClient({ url: fake!.baseUrl, username: "u", password: "p" }));
-    const result = await tool.execute("id", { client: "Tablet", domain: "example.org" });
-    const payload = JSON.parse(result.content[0].text);
-    expect(payload.data).toHaveLength(2);
+    const args = { client: "192.0.2.5", domain: "example.org", ...(limit ? { limit } : {}) };
+    const payload = JSON.parse((await toolFor().execute("id", args)).content[0].text);
+    expect(payload.data).toHaveLength(expected);
     expect(payload.truncated).toBe(true);
-    expect(payload.truncation_note).toContain("200-entry");
+    expect(payload.truncation_note).toContain(`${fetchLimit}-entry`);
   });
 
   it("uses search for client-only filter", async () => {

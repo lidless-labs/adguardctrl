@@ -110,7 +110,7 @@ querylog options:
   --limit <n>                  Max entries, 1-500              (default 50)
   --client <ip|client-id|name> Case-insensitive substring of visible client IP, ID, or name
   --domain <name>              Case-insensitive substring of question name
-                               Together: domain narrows the server search; client is matched locally
+                               Together: client is the server search; domain is matched locally
                                Combined filters report when the full over-fetch batch is returned
   --blocked-only               Only blocked queries
 
@@ -544,8 +544,8 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       params.set("limit", String(fetchLimit));
       if (parsed.blockedOnly) for (const reason of BLOCKED_REASONS) params.append("reason", reason);
       if (combinedFilters) {
-        // Query names remain intact when client IPs are anonymized, so filter visible client fields locally.
-        params.set("search", parsed.domain!);
+        // AdGuard Home matches the client term before it anonymizes IPs, so the server handles client and the domain is filtered locally.
+        params.set("search", parsed.client!);
       } else if (parsed.client || parsed.domain) {
         params.set("search", parsed.client || parsed.domain!);
       }

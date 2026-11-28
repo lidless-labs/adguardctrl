@@ -6,8 +6,8 @@ import { filterCombinedQueryLog, queryLogFetchLimit } from "../query-log-filter.
 const Schema = Type.Object({
   instance: InstanceArg,
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, description: "Max entries to return. Default 50." })),
-  client: Type.Optional(Type.String({ description: "Case-insensitive substring filter for the visible client IP, client_id, or client_info.name. When combined with domain, this is applied locally because the server may anonymize client IPs." })),
-  domain: Type.Optional(Type.String({ description: "Case-insensitive substring filter for question.name (including IDN ASCII and unicode names). When combined with client, this is sent as the server search term." })),
+  client: Type.Optional(Type.String({ description: "Client filter sent as AdGuard Home's search term. It matches the client IP, ClientID or client name as a case-insensitive substring, or exactly when wrapped in double quotes." })),
+  domain: Type.Optional(Type.String({ description: "Domain filter on question.name, matched as a case-insensitive substring (or exactly when wrapped in double quotes), including IDN and punycode forms. When combined with client, it is applied locally to the client search results." })),
   blocked_only: Type.Optional(Type.Boolean({ description: "When true, only return blocked queries using AGH's modern `reason` filter." })),
   reasons: Type.Optional(Type.Array(Type.Union([
     Type.Literal("NotFilteredNotFound"),
@@ -38,7 +38,7 @@ export function createAdguardQueryLogTool(getClient: ClientFactory) {
   return {
     name: "adguard_query_log",
     label: "adguard: query log",
-    description: "Read recent DNS queries via GET /control/querylog. Filter by client, domain, blocked-only, or specific FilteringReason values. Client and domain filters use case-insensitive substring matching; when both are supplied, domain is sent as the server search term and client is matched locally against visible client fields because AdGuard Home may anonymize client IPs. Combined filters over-fetch up to 500 entries and report when the full requested fetch batch is returned.",
+    description: "Read recent DNS queries via GET /control/querylog. Filter by client, domain, blocked-only, or specific FilteringReason values. Client and domain filters use case-insensitive substring matching; when both are supplied, client is sent as the server search term, which AdGuard Home matches before it anonymizes IPs, and the domain is filtered locally because query names are never anonymized. Combined filters over-fetch up to 500 entries and report when the full requested fetch batch is returned.",
     parameters: Schema,
     execute: async (_id: string, raw: Record<string, unknown>) => {
       const args = raw as { instance?: string; limit?: number; client?: string; domain?: string; blocked_only?: boolean; reasons?: string[] };
@@ -50,8 +50,8 @@ export function createAdguardQueryLogTool(getClient: ClientFactory) {
       const reasons = args.reasons && args.reasons.length > 0 ? args.reasons : args.blocked_only ? BLOCKED_REASONS : [];
       for (const reason of reasons) params.append("reason", reason);
       if (combinedFilters) {
-        // Query names remain intact when client IPs are anonymized, so filter visible client fields locally.
-        params.set("search", args.domain!);
+        // AdGuard Home matches the client term before it anonymizes IPs, so the server handles client and the domain is filtered locally.
+        params.set("search", args.client!);
       } else if (args.client || args.domain) {
         params.set("search", args.client || args.domain!);
       }
