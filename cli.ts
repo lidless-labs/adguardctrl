@@ -13,6 +13,7 @@ import {
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
+import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
 
 const VERSION = "0.3.2";
 
@@ -107,8 +108,10 @@ Global options:
 
 querylog options:
   --limit <n>                  Max entries, 1-500              (default 50)
-  --client <ip|name>           Filter by client
-  --domain <name>              Filter by domain
+  --client <ip|client-id|name> Case-insensitive substring of visible client IP, ID, or name
+  --domain <name>              Case-insensitive substring of question name
+                               Together: client is the server search; domain is matched locally
+                               Combined filters report when the full over-fetch batch is returned
   --blocked-only               Only blocked queries
 
 check-host options:
@@ -306,8 +309,8 @@ function renderStats(s: any): string {
 
 function renderQuerylog(log: any): string {
   const data = Array.isArray(log?.data) ? log.data : [];
-  if (data.length === 0) return "No query-log entries.";
   const lines = [`${data.length} entr${data.length === 1 ? "y" : "ies"}:`];
+  if (data.length === 0) lines[0] = "No query-log entries.";
   for (const e of data) {
     const name = e?.question?.name ?? e?.question?.host ?? "?";
     const reason = e?.reason ?? "?";
@@ -315,6 +318,7 @@ function renderQuerylog(log: any): string {
     const when = e?.time ?? "";
     lines.push(`  ${when}  ${client}  ${name}  [${reason}]`);
   }
+  if (log?.truncated) lines.push(log.truncation_note ?? "The server returned the full over-fetch batch; additional matching entries may be omitted.");
   return lines.join("\n");
 }
 
@@ -535,13 +539,19 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
     case "querylog": {
       const c = deps.makeClient(parsed.instance);
       const params = new URLSearchParams();
-      params.set("limit", String(parsed.limit));
+      const combinedFilters = Boolean(parsed.client && parsed.domain);
+      const fetchLimit = combinedFilters ? queryLogFetchLimit(parsed.limit) : parsed.limit;
+      params.set("limit", String(fetchLimit));
       if (parsed.blockedOnly) for (const reason of BLOCKED_REASONS) params.append("reason", reason);
-      const searchTerms: string[] = [];
-      if (parsed.client) searchTerms.push(parsed.client);
-      if (parsed.domain) searchTerms.push(parsed.domain);
-      if (searchTerms.length) params.set("search", searchTerms.join(" "));
-      const r = await c.get(`/control/querylog?${params.toString()}`);
+      if (combinedFilters) {
+        // AdGuard Home matches the client term before it anonymizes IPs, so the server handles client and the domain is filtered locally.
+        params.set("search", parsed.client!);
+      } else if (parsed.client || parsed.domain) {
+        params.set("search", parsed.client || parsed.domain!);
+      }
+      const response = await c.get(`/control/querylog?${params.toString()}`) as Record<string, any>;
+      if (!combinedFilters) return emit(response, () => renderQuerylog(response), parsed.json);
+      const r = filterCombinedQueryLog(response, parsed.client!, parsed.domain!, parsed.limit, fetchLimit);
       return emit(r, () => renderQuerylog(r), parsed.json);
     }
     case "check-host": {

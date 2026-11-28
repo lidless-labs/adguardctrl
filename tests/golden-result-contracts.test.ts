@@ -71,7 +71,7 @@ describe("golden tool result shape contracts", () => {
             return payloads.status;
           case "/control/stats":
             return payloads.stats;
-          case "/control/querylog?limit=1&reason=FilteredBlackList&search=192.0.2.10+ads.example":
+          case "/control/querylog?limit=1&reason=FilteredBlackList&search=192.0.2.10":
             return payloads.queryLog;
           case "/control/clients":
             return payloads.clients;
@@ -96,7 +96,6 @@ describe("golden tool result shape contracts", () => {
       limit: 1,
       reasons: ["FilteredBlackList"],
       client: "192.0.2.10",
-      domain: "ads.example",
     });
     expectJsonOnlyResult(queryLog, payloads.queryLog);
 

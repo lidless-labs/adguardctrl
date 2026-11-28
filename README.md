@@ -75,7 +75,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 |---|---|
 | `adguard_status` | Server status + protection state (`GET /control/status`). |
 | `adguard_stats` | Stats window: top queries, blocked counts, clients (`GET /control/stats`). |
-| `adguard_query_log` | DNS query log slice with filters (`GET /control/querylog`). |
+| `adguard_query_log` | DNS query log with case-insensitive client and domain substring filters (`GET /control/querylog`). When both filters are set, client is the server search term (matched before IP anonymization) and the domain is filtered locally, including IDN forms; the tool over-fetches up to 500 entries and reports when the full fetch batch is returned. |
 | `adguard_list_filter_lists` | Subscribed blocklists + allowlists (`GET /control/filtering/status`). |
 | `adguard_list_user_rules` | Custom user rules (`GET /control/filtering/status`). |
 | `adguard_list_clients` | Configured named clients (`GET /control/clients`). |
