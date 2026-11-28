@@ -69,50 +69,67 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 
 ## Tools
 
-**Reads (14):** `adguard_status`, `adguard_stats`, `adguard_query_log`, `adguard_list_filter_lists`, `adguard_list_user_rules`, `adguard_list_clients`, `adguard_list_blocked_services_catalog`, `adguard_check_host`, `adguard_get_blocked_services`, `adguard_get_dns_config`, `adguard_get_safesearch_settings`, `adguard_sync_status`, `adguard_sync_health`, `adguard_sync_logs`.
+**Reads (22):** `adguard_status`, `adguard_stats`, `adguard_query_log`, `adguard_list_filter_lists`, `adguard_list_user_rules`, `adguard_list_clients`, `adguard_list_blocked_services_catalog`, `adguard_check_host`, `adguard_get_blocked_services`, `adguard_get_dns_config`, `adguard_get_safesearch_settings`, `adguard_list_rewrites`, `adguard_get_rewrite_settings`, `adguard_get_access_list`, `adguard_get_querylog_config`, `adguard_get_stats_config`, `adguard_dhcp_status`, `adguard_dhcp_interfaces`, `adguard_tls_status`, `adguard_sync_status`, `adguard_sync_health`, `adguard_sync_logs`.
 
 | Tool | Description |
 |---|---|
-| `adguard_status` | Server status + protection state (`GET /control/status`). |
-| `adguard_stats` | Stats window: top queries, blocked counts, clients (`GET /control/stats`). |
-| `adguard_query_log` | DNS query log with case-insensitive client and domain substring filters (`GET /control/querylog`). When both filters are set, client is the server search term (matched before IP anonymization) and the domain is filtered locally, including IDN forms; the tool over-fetches up to 500 entries and reports when the full fetch batch is returned. |
-| `adguard_list_filter_lists` | Subscribed blocklists + allowlists (`GET /control/filtering/status`). |
+| `adguard_status` | Server version, protection state, DNS port, and running state (`GET /control/status`). |
+| `adguard_stats` | 24-hour DNS totals, blocked percentage, top blocked domains, and top clients (`GET /control/stats`). |
+| `adguard_query_log` | Recent DNS queries with client, domain, blocked-only, or response-reason filters (`GET /control/querylog`). Combined client and domain filters search by client on the server and filter domains locally, including IDN forms, with up to 500 entries fetched, reporting when the full fetch batch is returned. |
+| `adguard_list_filter_lists` | Subscribed filter lists with enabled state and rule counts (`GET /control/filtering/status`). |
 | `adguard_list_user_rules` | Custom user rules (`GET /control/filtering/status`). |
-| `adguard_list_clients` | Configured named clients (`GET /control/clients`). |
-| `adguard_list_blocked_services_catalog` | Available service IDs to block (`GET /control/blocked_services/services`). |
-| `adguard_check_host` | Test what AGH would do with a hostname: filter decision, matched rules, CNAME chain, IPs (`GET /control/filtering/check_host`). |
-| `adguard_get_blocked_services` | Global blocked-services list + weekly schedule (`GET /control/blocked_services/get`). |
-| `adguard_get_dns_config` | DNS upstreams, bootstrap, cache, parallel resolution, blocking mode (`GET /control/dns_info`). |
-| `adguard_get_safesearch_settings` | SafeSearch enabled state + per-engine flags (`GET /control/safesearch/status`). |
-| `adguard_sync_status` | AdGuardHome Sync origin/replica status (`GET /api/v1/status`). |
-| `adguard_sync_health` | AdGuardHome Sync health check (`HEAD /healthz`). |
+| `adguard_list_clients` | Configured clients with per-client blocked services and tags (`GET /control/clients`). |
+| `adguard_list_blocked_services_catalog` | Services available for per-client blocking (`GET /control/blocked_services/all`). |
+| `adguard_check_host` | Filter decision, matched rules, CNAME chain, and IPs for a hostname (`GET /control/filtering/check_host`). |
+| `adguard_get_blocked_services` | Global blocked-services list and weekly schedule (`GET /control/blocked_services/get`). |
+| `adguard_get_dns_config` | DNS upstreams, bootstrap, cache, parallel resolution, and blocking mode (`GET /control/dns_info`). |
+| `adguard_get_safesearch_settings` | SafeSearch enabled state and per-engine flags (`GET /control/safesearch/status`). |
+| `adguard_list_rewrites` | DNS rewrite rules (`GET /control/rewrite/list`). |
+| `adguard_get_rewrite_settings` | DNS rewrite enabled state (`GET /control/rewrite/settings`). |
+| `adguard_get_access_list` | Allowed clients, disallowed clients, and blocked hosts (`GET /control/access/list`). |
+| `adguard_get_querylog_config` | Query log settings (`GET /control/querylog/config`). |
+| `adguard_get_stats_config` | Statistics settings (`GET /control/stats/config`). |
+| `adguard_dhcp_status` | DHCP server settings, leases, and status (`GET /control/dhcp/status`). |
+| `adguard_dhcp_interfaces` | Network interfaces available to the DHCP server (`GET /control/dhcp/interfaces`). |
+| `adguard_tls_status` | TLS configuration and validation status, with private keys redacted (`GET /control/tls/status`). |
+| `adguard_sync_status` | AdGuardHome Sync origin and replica status (`GET /api/v1/status`). |
+| `adguard_sync_health` | Sync health, returning success only when origin and replicas are healthy (`HEAD /healthz`). |
 | `adguard_sync_logs` | AdGuardHome Sync in-memory logs (`GET /api/v1/logs`). |
 
-**Safe writes (13, require `confirm: true`):** `adguard_add_user_rule`, `adguard_remove_user_rule`, `adguard_add_filter_list`, `adguard_remove_filter_list`, `adguard_toggle_filter_list`, `adguard_set_client_blocked_services`, `adguard_refresh_filter_lists`, `adguard_add_client`, `adguard_update_client`, `adguard_set_blocked_services`, `adguard_toggle_safesearch`, `adguard_toggle_safebrowsing`, `adguard_sync_run`.
+**Safe writes (22, require `confirm: true`):** `adguard_add_user_rule`, `adguard_remove_user_rule`, `adguard_add_filter_list`, `adguard_remove_filter_list`, `adguard_toggle_filter_list`, `adguard_set_client_blocked_services`, `adguard_refresh_filter_lists`, `adguard_add_client`, `adguard_update_client`, `adguard_set_blocked_services`, `adguard_toggle_safesearch`, `adguard_toggle_safebrowsing`, `adguard_add_rewrite`, `adguard_update_rewrite`, `adguard_delete_rewrite`, `adguard_toggle_rewrites`, `adguard_set_access_list`, `adguard_update_querylog_config`, `adguard_update_stats_config`, `adguard_validate_tls_config`, `adguard_test_upstream_dns`, `adguard_sync_run`.
 
 | Tool | Description |
 |---|---|
-| `adguard_add_user_rule` | Append a single user filter rule (`POST /control/filtering/set_rules`). |
-| `adguard_remove_user_rule` | Remove a single user filter rule by exact match (`POST /control/filtering/set_rules`). |
-| `adguard_add_filter_list` | Subscribe to a new blocklist or allowlist URL (`POST /control/filtering/add_url`). |
-| `adguard_remove_filter_list` | Unsubscribe from a filter list by URL (`POST /control/filtering/remove_url`). |
+| `adguard_add_user_rule` | Append a custom rule to the user-rules block (`POST /control/filtering/set_rules`). |
+| `adguard_remove_user_rule` | Remove an exact-match rule from the user-rules block (`POST /control/filtering/set_rules`). |
+| `adguard_add_filter_list` | Subscribe to a filter list URL (`POST /control/filtering/add_url`). |
+| `adguard_remove_filter_list` | Unsubscribe a filter list by URL (`POST /control/filtering/remove_url`). |
 | `adguard_toggle_filter_list` | Enable or disable a subscribed filter list (`POST /control/filtering/set_url`). |
-| `adguard_set_client_blocked_services` | Set per-client blocked services + schedule (`POST /control/clients/update`). |
-| `adguard_refresh_filter_lists` | Force refresh subscribed filter lists immediately (`POST /control/filtering/refresh`). |
-| `adguard_add_client` | Register a new named client with per-client settings (`POST /control/clients/add`). |
-| `adguard_update_client` | Full update for an existing named client; body is nested `{name, data}` (`POST /control/clients/update`). |
-| `adguard_set_blocked_services` | Set GLOBAL blocked services + optional weekly schedule; accepts HH:MM strings or ms (`PUT /control/blocked_services/update`). |
-| `adguard_toggle_safesearch` | Enable or disable SafeSearch globally with per-engine flags (`PUT /control/safesearch/settings`). |
-| `adguard_toggle_safebrowsing` | Enable or disable AGH SafeBrowsing (`POST /control/safebrowsing/enable` or `/disable`). |
+| `adguard_set_client_blocked_services` | Set blocked services for a named client (`POST /control/clients/update`). |
+| `adguard_refresh_filter_lists` | Refresh subscribed blocklists or allowlists (`POST /control/filtering/refresh`). |
+| `adguard_add_client` | Register a named client (`POST /control/clients/add`). |
+| `adguard_update_client` | Update a named client using the nested `{name, data}` body (`POST /control/clients/update`). |
+| `adguard_set_blocked_services` | Set global blocked services and an optional weekly schedule (`PUT /control/blocked_services/update`). |
+| `adguard_toggle_safesearch` | Enable or disable SafeSearch globally with optional per-engine flags (`PUT /control/safesearch/settings`). |
+| `adguard_toggle_safebrowsing` | Enable or disable SafeBrowsing (`POST /control/safebrowsing/enable` or `/disable`). |
+| `adguard_add_rewrite` | Add a DNS rewrite rule (`POST /control/rewrite/add`). |
+| `adguard_update_rewrite` | Update a DNS rewrite rule (`PUT /control/rewrite/update`). |
+| `adguard_delete_rewrite` | Delete a DNS rewrite rule (`POST /control/rewrite/delete`). |
+| `adguard_toggle_rewrites` | Enable or disable DNS rewrites (`PUT /control/rewrite/settings/update`). |
+| `adguard_set_access_list` | Replace allowed clients, disallowed clients, and blocked hosts (`POST /control/access/set`). |
+| `adguard_update_querylog_config` | Update query log settings (`PUT /control/querylog/config/update`). |
+| `adguard_update_stats_config` | Update statistics settings (`PUT /control/stats/config/update`). |
+| `adguard_validate_tls_config` | Validate a TLS configuration without applying it (`POST /control/tls/validate`). |
+| `adguard_test_upstream_dns` | Ask AdGuard Home to test upstream DNS configuration (`POST /control/test_upstream_dns`). |
 | `adguard_sync_run` | Trigger AdGuardHome Sync immediately (`POST /api/v1/sync`). |
 
 **Destructive (6, require `confirm: true` + `destructive: true`):** `adguard_replace_user_rules`, `adguard_toggle_protection`, `adguard_delete_client`, `adguard_clear_query_log`, `adguard_reset_stats`, `adguard_sync_clear_logs`.
 
 | Tool | Description |
 |---|---|
-| `adguard_replace_user_rules` | Wholesale replace the user rules block (`POST /control/filtering/set_rules`). |
-| `adguard_toggle_protection` | Enable or disable global filtering; off stops ALL blocking (`POST /control/protection`). |
-| `adguard_delete_client` | Remove a configured named client; per-client rules and stats are lost (`POST /control/clients/delete`). |
+| `adguard_replace_user_rules` | Replace the entire user-rules block, deleting rules not in the new set (`POST /control/filtering/set_rules`). |
+| `adguard_toggle_protection` | Enable or disable global filtering. Disabling stops all blocking (`POST /control/protection`). |
+| `adguard_delete_client` | Remove a named client and its per-client rules and settings (`POST /control/clients/delete`). |
 | `adguard_clear_query_log` | Wipe the DNS query log (`POST /control/querylog_clear`). |
 | `adguard_reset_stats` | Zero the stats window (`POST /control/stats_reset`). |
 | `adguard_sync_clear_logs` | Clear AdGuardHome Sync in-memory logs (`POST /api/v1/clear-logs`). |
