@@ -107,8 +107,10 @@ Global options:
 
 querylog options:
   --limit <n>                  Max entries, 1-500              (default 50)
-  --client <ip|name>           Filter by client
-  --domain <name>              Filter by domain
+  --client <ip|name>           Case-insensitive substring of client IP, ID, or name
+  --domain <name>              Case-insensitive substring of question name
+                               Together: client narrows the server search; domain is matched locally
+                               Combined filters scan up to 500 entries and report when capped
   --blocked-only               Only blocked queries
 
 check-host options:
@@ -306,8 +308,8 @@ function renderStats(s: any): string {
 
 function renderQuerylog(log: any): string {
   const data = Array.isArray(log?.data) ? log.data : [];
-  if (data.length === 0) return "No query-log entries.";
   const lines = [`${data.length} entr${data.length === 1 ? "y" : "ies"}:`];
+  if (data.length === 0) lines[0] = "No query-log entries.";
   for (const e of data) {
     const name = e?.question?.name ?? e?.question?.host ?? "?";
     const reason = e?.reason ?? "?";
@@ -315,6 +317,7 @@ function renderQuerylog(log: any): string {
     const when = e?.time ?? "";
     lines.push(`  ${when}  ${client}  ${name}  [${reason}]`);
   }
+  if (log?.truncated) lines.push(log.truncation_note ?? "The combined-filter scan reached the 500-entry cap; additional matching entries may be omitted.");
   return lines.join("\n");
 }
 
@@ -535,13 +538,35 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
     case "querylog": {
       const c = deps.makeClient(parsed.instance);
       const params = new URLSearchParams();
-      params.set("limit", String(parsed.limit));
+      const combinedFilters = Boolean(parsed.client && parsed.domain);
+      const fetchLimit = combinedFilters ? Math.min(parsed.limit * 4, 500) : parsed.limit;
+      params.set("limit", String(fetchLimit));
       if (parsed.blockedOnly) for (const reason of BLOCKED_REASONS) params.append("reason", reason);
-      const searchTerms: string[] = [];
-      if (parsed.client) searchTerms.push(parsed.client);
-      if (parsed.domain) searchTerms.push(parsed.domain);
-      if (searchTerms.length) params.set("search", searchTerms.join(" "));
-      const r = await c.get(`/control/querylog?${params.toString()}`);
+      if (combinedFilters) {
+        // Client IP searches are usually more selective than domains shared by many clients.
+        params.set("search", parsed.client!);
+      } else if (parsed.client || parsed.domain) {
+        params.set("search", parsed.client ?? parsed.domain!);
+      }
+      const response = await c.get(`/control/querylog?${params.toString()}`) as Record<string, any>;
+      if (!combinedFilters) return emit(response, () => renderQuerylog(response), parsed.json);
+
+      const data = Array.isArray(response?.data) ? response.data : [];
+      const clientTerm = parsed.client!.toLowerCase();
+      const domainTerm = parsed.domain!.toLowerCase();
+      const filtered = data.filter((entry: any) => {
+        const clientMatches = [entry?.client, entry?.client_id, entry?.client_info?.name]
+          .some((value) => typeof value === "string" && value.toLowerCase().includes(clientTerm));
+        const domainMatches = typeof entry?.question?.name === "string" && entry.question.name.toLowerCase().includes(domainTerm);
+        return clientMatches && domainMatches;
+      }).slice(0, parsed.limit);
+      const truncated = fetchLimit === 500 && data.length >= fetchLimit;
+      const r = {
+        ...response,
+        data: filtered,
+        truncated,
+        ...(truncated ? { truncation_note: "The combined-filter scan reached the 500-entry cap; additional matching entries may be omitted." } : {}),
+      };
       return emit(r, () => renderQuerylog(r), parsed.json);
     }
     case "check-host": {
