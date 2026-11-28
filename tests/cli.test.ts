@@ -148,21 +148,39 @@ describe("run", () => {
 
   it("builds the querylog query string from filters", async () => {
     const entries = [
-      { client: "192.0.2.11", question: { name: "ads.example.org" } },
-      { client: "192.0.2.11", question: { name: "news.example.org" } },
-      { client: "192.0.2.12", question: { name: "ads.example.org" } },
+      { client: "192.0.2.11", client_info: { name: "Example Tablet" }, question: { name: "ads.example.org" } },
+      { client: "192.0.2.11", client_info: { name: "Example Tablet" }, question: { name: "news.invalid" } },
+      { client: "192.0.2.12", client_info: { name: "Office PC" }, question: { name: "ads.example.org" } },
     ];
     const client = { get: vi.fn().mockResolvedValue({ data: entries }) };
     const { deps, out } = capture(client);
-    expect(await run(["querylog", "--json", "--limit", "3", "--client", "192.0.2.11", "--domain", "ads.example.org", "--blocked-only"], deps)).toBe(0);
+    expect(await run(["querylog", "--json", "--limit", "3", "--client", "Tablet", "--domain", "example.org", "--blocked-only"], deps)).toBe(0);
     const url = client.get.mock.calls[0][0] as string;
     expect(url).toContain("/control/querylog?");
     expect(url).toContain("limit=12");
-    expect(url).toContain("search=192.0.2.11");
+    expect(url).toContain("search=example.org");
     expect(url).not.toMatch(/search=[^&]*(?:\+|%20)/);
     expect(url).toContain("reason=FilteredBlackList");
     expect(JSON.parse(out[0]).data).toEqual([entries[0]]);
-    expect(HELP).toContain("Together: client narrows the server search; domain is matched locally");
+    expect(HELP).toContain("Together: domain narrows the server search; client is matched locally");
+    expect(HELP).toContain("--client <ip|client-id|name>");
+  });
+
+  it("reports CLI truncation when a below-cap over-fetch batch is full", async () => {
+    const entries = Array.from({ length: 200 }, (_, index) => ({
+      client: "192.0.2.5",
+      client_info: { name: index < 2 ? "Example Tablet" : "Other Client" },
+      question: { name: "ads.example.org" },
+    }));
+    const client = { get: vi.fn().mockResolvedValue({ data: entries }) };
+    const { deps, out } = capture(client);
+    expect(await run(["querylog", "--json", "--client", "Tablet", "--domain", "example.org"], deps)).toBe(0);
+    const url = client.get.mock.calls[0][0] as string;
+    expect(url).toContain("limit=200");
+    expect(url).toContain("search=example.org");
+    expect(JSON.parse(out[0]).data).toHaveLength(2);
+    expect(JSON.parse(out[0]).truncated).toBe(true);
+    expect(JSON.parse(out[0]).truncation_note).toContain("200-entry");
   });
 
   it("reduces rules to the user_rules array", async () => {

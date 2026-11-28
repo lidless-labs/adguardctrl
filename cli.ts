@@ -13,6 +13,7 @@ import {
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
+import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
 
 const VERSION = "0.3.2";
 
@@ -107,10 +108,10 @@ Global options:
 
 querylog options:
   --limit <n>                  Max entries, 1-500              (default 50)
-  --client <ip|name>           Case-insensitive substring of client IP, ID, or name
+  --client <ip|client-id|name> Case-insensitive substring of visible client IP, ID, or name
   --domain <name>              Case-insensitive substring of question name
-                               Together: client narrows the server search; domain is matched locally
-                               Combined filters scan up to 500 entries and report when capped
+                               Together: domain narrows the server search; client is matched locally
+                               Combined filters report when the full over-fetch batch is returned
   --blocked-only               Only blocked queries
 
 check-host options:
@@ -317,7 +318,7 @@ function renderQuerylog(log: any): string {
     const when = e?.time ?? "";
     lines.push(`  ${when}  ${client}  ${name}  [${reason}]`);
   }
-  if (log?.truncated) lines.push(log.truncation_note ?? "The combined-filter scan reached the 500-entry cap; additional matching entries may be omitted.");
+  if (log?.truncated) lines.push(log.truncation_note ?? "The server returned the full over-fetch batch; additional matching entries may be omitted.");
   return lines.join("\n");
 }
 
@@ -539,34 +540,18 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       const c = deps.makeClient(parsed.instance);
       const params = new URLSearchParams();
       const combinedFilters = Boolean(parsed.client && parsed.domain);
-      const fetchLimit = combinedFilters ? Math.min(parsed.limit * 4, 500) : parsed.limit;
+      const fetchLimit = combinedFilters ? queryLogFetchLimit(parsed.limit) : parsed.limit;
       params.set("limit", String(fetchLimit));
       if (parsed.blockedOnly) for (const reason of BLOCKED_REASONS) params.append("reason", reason);
       if (combinedFilters) {
-        // Client IP searches are usually more selective than domains shared by many clients.
-        params.set("search", parsed.client!);
+        // Query names remain intact when client IPs are anonymized, so filter visible client fields locally.
+        params.set("search", parsed.domain!);
       } else if (parsed.client || parsed.domain) {
-        params.set("search", parsed.client ?? parsed.domain!);
+        params.set("search", parsed.client || parsed.domain!);
       }
       const response = await c.get(`/control/querylog?${params.toString()}`) as Record<string, any>;
       if (!combinedFilters) return emit(response, () => renderQuerylog(response), parsed.json);
-
-      const data = Array.isArray(response?.data) ? response.data : [];
-      const clientTerm = parsed.client!.toLowerCase();
-      const domainTerm = parsed.domain!.toLowerCase();
-      const filtered = data.filter((entry: any) => {
-        const clientMatches = [entry?.client, entry?.client_id, entry?.client_info?.name]
-          .some((value) => typeof value === "string" && value.toLowerCase().includes(clientTerm));
-        const domainMatches = typeof entry?.question?.name === "string" && entry.question.name.toLowerCase().includes(domainTerm);
-        return clientMatches && domainMatches;
-      }).slice(0, parsed.limit);
-      const truncated = fetchLimit === 500 && data.length >= fetchLimit;
-      const r = {
-        ...response,
-        data: filtered,
-        truncated,
-        ...(truncated ? { truncation_note: "The combined-filter scan reached the 500-entry cap; additional matching entries may be omitted." } : {}),
-      };
+      const r = filterCombinedQueryLog(response, parsed.client!, parsed.domain!, parsed.limit, fetchLimit);
       return emit(r, () => renderQuerylog(r), parsed.json);
     }
     case "check-host": {
