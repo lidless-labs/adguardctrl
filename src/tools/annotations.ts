@@ -63,7 +63,10 @@ export const TOOL_TIERS: Readonly<Record<string, ToolTier>> = {
   adguard_sync_clear_logs: "destructive",
 };
 
-const ANNOTATIONS = annotationsFromTiers(TOOL_TIERS);
+const ANNOTATIONS = annotationsFromTiers(TOOL_TIERS, {
+  adguard_add_filter_list: { openWorld: true },
+  adguard_refresh_filter_lists: { openWorld: true },
+});
 
 export function annotationsFor(name: string): ToolAnnotations {
   const annotations = ANNOTATIONS[name];
