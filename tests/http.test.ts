@@ -74,8 +74,12 @@ describe("authenticated Streamable HTTP", () => {
     const url = await start();
     const { client, transport } = await connect(url);
     const result = await client.listTools();
-    expect(result.tools).toHaveLength(51);
+    expect(result.tools).toHaveLength(53);
     expect(result.tools.some((t) => t.name === "adguard_status")).toBe(true);
+    expect(result.tools.find((t) => t.name === "adguard_get_filtering_toggles")?.annotations)
+      .toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(result.tools.find((t) => t.name === "adguard_toggle_parental")?.annotations)
+      .toMatchObject({ readOnlyHint: false, destructiveHint: true });
     const id = transport.sessionId;
     expect(id).toBeTruthy();
     await transport.terminateSession();
@@ -150,7 +154,7 @@ describe("authenticated Streamable HTTP", () => {
   it("accepts a token with surrounding whitespace from a secrets file", async () => {
     const url = await start({ ADGUARD_MCP_HTTP_TOKEN: `  ${TOKEN}\n` });
     const { client } = await connect(url);
-    expect((await client.listTools()).tools).toHaveLength(51);
+    expect((await client.listTools()).tools).toHaveLength(53);
   });
 
   it.each(["-1", "65536", "abc", "3000suffix", "1.5"])("refuses invalid port %s", async (port) => {
@@ -200,6 +204,7 @@ describe("authenticated Streamable HTTP", () => {
     fake = await startFakeAdGuard([
       { method: "POST", path: "/control/rewrite/add", status: 200, body: {} },
       { method: "POST", path: "/control/querylog_clear", status: 200, body: {} },
+      { method: "POST", path: "/control/parental/enable", status: 200, body: {} },
       { method: "POST", path: "/api/v1/sync", status: 200, body: {} },
       { method: "POST", path: "/api/v1/clear-logs", status: 200, body: {} },
     ]);
@@ -209,6 +214,7 @@ describe("authenticated Streamable HTTP", () => {
     for (const [name, args, destructive] of [
       ["adguard_add_rewrite", { domain: "test.example.com", answer: "answer.example.com" }, false],
       ["adguard_clear_query_log", {}, true],
+      ["adguard_toggle_parental", { enabled: true }, false],
       ["adguard_sync_run", {}, false],
       ["adguard_sync_clear_logs", {}, true],
     ] as const) {
@@ -221,10 +227,10 @@ describe("authenticated Streamable HTTP", () => {
       expect((await a.client.callTool({ name, arguments: args })).isError).toBe(true);
     }
     expect(fake.requests.map((r) => r.path)).toEqual([
-      "/control/rewrite/add", "/control/querylog_clear", "/api/v1/sync", "/api/v1/clear-logs",
+      "/control/rewrite/add", "/control/querylog_clear", "/control/parental/enable", "/api/v1/sync", "/api/v1/clear-logs",
     ]);
     expect(fake.requests.map((r) => r.body)).toEqual([
-      JSON.stringify({ domain: "test.example.com", answer: "answer.example.com" }), "", "", "",
+      JSON.stringify({ domain: "test.example.com", answer: "answer.example.com" }), "", "", "", "",
     ]);
     // Removing one session must leave the other's SDK connection usable.
     await a.transport.terminateSession();
