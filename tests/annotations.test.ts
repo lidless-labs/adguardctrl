@@ -38,6 +38,14 @@ describe("tool annotations", () => {
     try {
       const listed = (await client.listTools()).tools;
       expect(listed).toHaveLength(53);
+      for (const name of ["adguard_add_filter_list", "adguard_refresh_filter_lists"]) {
+        const tool = listed.find((entry) => entry.name === name);
+        expect(tool?.annotations, name).toMatchObject({
+          readOnlyHint: false,
+          destructiveHint: true,
+          openWorldHint: true,
+        });
+      }
       const status = listed.find((t) => t.name === "adguard_status");
       const lookup = listed.find((t) => t.name === "adguard_find_clients");
       const filteringToggles = listed.find((t) => t.name === "adguard_get_filtering_toggles");
