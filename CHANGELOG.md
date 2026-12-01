@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/list` now carries tool annotations. The 22 Tier-1 reads declare `readOnlyHint: true`; every Tier-2 write and Tier-3 destructive tool declares `destructiveHint: true`, so clients that prompt on destructive tools prompt on all of them. `buildAllTools` throws at startup if a tool has no entry in `src/tools/annotations.ts`.
 
 ### Added
+- Query-log pagination via `older_than` in MCP and `--older-than` in the CLI. MCP returns `next_older_than` on full pages with a usable cursor. The CLI prints the next flag or an end message in human-readable output and preserves the upstream JSON with `--json`.
 - Tool annotations registry (`src/tools/annotations.ts`) built on the kit's `annotationsFromTiers` and `assertNoDrift`.
 - CI workflow (`.github/workflows/ci.yml`) that runs `npm run typecheck`, `npm test`, and `npm run build` on pull requests targeting `master`.
 

@@ -165,6 +165,49 @@ describe("run", () => {
     expect(HELP).toContain("--client <ip|client-id|name>");
   });
 
+  it("encodes the querylog cursor and emits the original JSON with provenance", async () => {
+    const oldest = "2028-02-28T00:00:00Z";
+    const raw = { data: [{}], oldest, extra: "preserved" };
+    const client = { get: vi.fn().mockResolvedValue(raw) };
+    const { deps, out, err } = capture(client);
+    expect(await run(["querylog", "--limit", "1", "--older-than", "2028-02-29T00:00:00.123456789+02:30", "--json"], deps)).toBe(0);
+    expect(client.get).toHaveBeenCalledWith("/control/querylog?limit=1&older_than=2028-02-29T00%3A00%3A00.123456789%2B02%3A30");
+    expect(JSON.parse(out[0])).toEqual(raw);
+    expect(err[0]).toContain("Untrusted AdGuard data");
+  });
+
+  it("keeps oversized paged querylog JSON parseable and capped", async () => {
+    const oldest = "2026-01-01T00:00:00Z";
+    const raw = { data: [{ question: { name: "x".repeat(100_000) } }], oldest };
+    const { deps, out, err } = capture({ get: vi.fn().mockResolvedValue(raw) });
+    expect(await run(["querylog", "--limit", "1", "--older-than", "2026-01-02T00:00:00Z", "--json"], deps)).toBe(0);
+    expect(JSON.parse(out[0])).toMatchObject({ truncated: true });
+    expect(Buffer.byteLength(out[0] + err[0])).toBeLessThanOrEqual(90_000);
+    expect(err[0]).toContain("Untrusted AdGuard data");
+  });
+
+  it.each([
+    { data: [{ question: { name: "example.org" } }], footer: "Next page: --older-than 2026-01-01T00:00:00Z" },
+    { data: [], footer: "End of query log." },
+    { data: [{ question: { name: "x".repeat(100_000) } }], footer: "Next page: --older-than 2026-01-01T00:00:00Z" },
+  ])("prints the querylog page footer last (%#)", async ({ data, footer }) => {
+    const { deps, out } = capture({ get: vi.fn().mockResolvedValue({ data, oldest: "2026-01-01T00:00:00Z" }) });
+    expect(await run(["querylog", "--limit", "1"], deps)).toBe(0);
+    expect(out[0].split("\n").at(-1)).toBe(footer);
+    expect(Buffer.byteLength(out[0])).toBeLessThanOrEqual(90_000);
+  });
+
+  it.each([
+    [["--older-than", "2026-02-29T00:00:00Z"], /--older-than.*timestamp/],
+    [["--older-than"], /--older-than requires a value/],
+    [["--older-than", "2026-01-01T00:00:00Z", "--client", "tablet", "--domain", "example.org"], /--older-than.*--client.*--domain/],
+  ] as const)("rejects querylog cursor usage before creating a client (%j)", async (args, message) => {
+    const { deps, err, madeWith } = capture();
+    expect(await run(["querylog", ...args], deps)).toBe(2);
+    expect(err[0]).toMatch(message);
+    expect(madeWith).toEqual([]);
+  });
+
   it("reports CLI truncation when a below-cap over-fetch batch is full", async () => {
     const entries = Array.from({ length: 200 }, () => ({
       client: "192.0.2.5",

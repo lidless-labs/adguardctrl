@@ -1,11 +1,13 @@
 import { Type } from "@sinclair/typebox";
 import type { ClientFactory } from "./_util.ts";
 import { InstanceArg, jsonToolResult } from "./_util.ts";
+import { isQueryLogCursor, nextQueryLogCursor } from "../query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "../query-log-filter.ts";
 
 const Schema = Type.Object({
   instance: InstanceArg,
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, description: "Max entries to return. Default 50." })),
+  older_than: Type.Optional(Type.String({ description: "ISO 8601 timestamp with a timezone. Pass next_older_than from the previous page. Unavailable with combined client and domain filters." })),
   client: Type.Optional(Type.String({ description: "Client filter sent as AdGuard Home's search term. It matches the client IP, ClientID or client name as a case-insensitive substring, or exactly when wrapped in double quotes." })),
   domain: Type.Optional(Type.String({ description: "Domain filter on question.name, matched as a case-insensitive substring (or exactly when wrapped in double quotes), including IDN and punycode forms. When combined with client, it is applied locally to the client search results." })),
   blocked_only: Type.Optional(Type.Boolean({ description: "When true, only return blocked queries using AGH's modern `reason` filter." })),
@@ -47,6 +49,11 @@ export function createAdguardQueryLogTool(getClient: ClientFactory) {
       const combinedFilters = Boolean(args.client && args.domain);
       const fetchLimit = combinedFilters ? queryLogFetchLimit(limit) : limit;
       params.set("limit", String(fetchLimit));
+      if (raw.older_than !== undefined) {
+        if (!isQueryLogCursor(raw.older_than)) throw new Error("older_than must be an ISO 8601 timestamp with a timezone");
+        if (combinedFilters) throw new Error("older_than cannot be used with both client and domain filters");
+        params.set("older_than", raw.older_than);
+      }
       const reasons = args.reasons && args.reasons.length > 0 ? args.reasons : args.blocked_only ? BLOCKED_REASONS : [];
       for (const reason of reasons) params.append("reason", reason);
       if (combinedFilters) {
@@ -57,8 +64,9 @@ export function createAdguardQueryLogTool(getClient: ClientFactory) {
       }
       const client = getClient(args.instance);
       const log = await client.get(`/control/querylog?${params.toString()}`) as Record<string, any>;
-      if (!combinedFilters) return jsonToolResult(log);
-      return jsonToolResult(filterCombinedQueryLog(log, args.client!, args.domain!, limit, fetchLimit));
+      if (!combinedFilters) return jsonToolResult({ ...log, next_older_than: nextQueryLogCursor(log, limit) });
+      const filtered = filterCombinedQueryLog(log, args.client!, args.domain!, limit, fetchLimit);
+      return jsonToolResult({ ...filtered, next_older_than: null });
     },
   };
 }

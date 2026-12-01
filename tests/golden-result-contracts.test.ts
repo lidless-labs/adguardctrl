@@ -44,6 +44,7 @@ describe("golden tool result shape contracts", () => {
         avg_processing_time: 0.0042,
       },
       queryLog: {
+        oldest: "2026-07-12T12:00:00Z",
         data: [
           {
             time: "2026-07-12T12:00:00Z",
@@ -97,7 +98,7 @@ describe("golden tool result shape contracts", () => {
       reasons: ["FilteredBlackList"],
       client: "192.0.2.10",
     });
-    expectJsonOnlyResult(queryLog, payloads.queryLog);
+    expectJsonOnlyResult(queryLog, { ...payloads.queryLog, next_older_than: payloads.queryLog.oldest });
 
     const clients = await execute(createAdguardListClientsTool(() => client), {});
     expectJsonOnlyResult(clients, payloads.clients);

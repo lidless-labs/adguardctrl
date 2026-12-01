@@ -29,19 +29,65 @@ describe("adguard_query_log", () => {
 
   const toolFor = () => createAdguardQueryLogTool(() => new AdGuardClient({ url: fake!.baseUrl, username: "u", password: "p" }));
 
+  it("pages backward using the exact upstream oldest value", async () => {
+    const firstOldest = "2026-03-01T00:00:00.123456789+02:30";
+    const secondOldest = "2026-01-01T00:00:00Z";
+    const lastOldest = "2025-12-31T00:00:00Z";
+    const first = { data: [{ time: "2026-03-02T00:00:00Z" }, { time: firstOldest }], oldest: firstOldest, extra: "preserved" };
+    const second = { data: [{ time: "2026-02-28T00:00:00Z" }, { time: secondOldest }], oldest: secondOldest };
+    const last = { data: [{ time: lastOldest }], oldest: lastOldest };
+    fake = await startFakeAdGuard([
+      { method: "GET", path: "/control/querylog?limit=2", status: 200, body: first },
+      { method: "GET", path: "/control/querylog?limit=2&older_than=2026-03-01T00%3A00%3A00.123456789%2B02%3A30", status: 200, body: second },
+      { method: "GET", path: "/control/querylog?limit=2&older_than=2026-01-01T00%3A00%3A00Z", status: 200, body: last },
+    ]);
+    const tool = toolFor();
+    const page = async (args: Record<string, unknown>) => JSON.parse((await tool.execute("id", { limit: 2, ...args })).content[0].text);
+    const firstPage = await page({});
+    expect(firstPage).toEqual({ ...first, next_older_than: first.oldest });
+    const secondPage = await page({ older_than: firstPage.next_older_than });
+    expect(secondPage).toEqual({ ...second, next_older_than: second.oldest });
+    expect(await page({ older_than: secondPage.next_older_than })).toEqual({ ...last, next_older_than: null });
+  });
+
+  it.each([
+    { data: [] },
+    { data: [{}] },
+    { data: [{}], oldest: "" },
+    { data: [{}], oldest: "yesterday" },
+    { data: [{}], oldest: 123 },
+    { data: [{}, {}], oldest: "2026-01-01T00:00:00Z" },
+  ])("returns a null cursor for an unusable page (%j)", async (body) => {
+    fake = await startFakeAdGuard([{ method: "GET", path: "/control/querylog?limit=1", status: 200, body }]);
+    const payload = JSON.parse((await toolFor().execute("id", { limit: 1 })).content[0].text);
+    expect(payload).toEqual({ ...body, next_older_than: null });
+  });
+
+  it.each([null, 123, "", "yesterday", "2026-01-01", "2026-01-01T00:00:00", "2026-02-29T00:00:00Z", "2026-01-01T24:00:00Z", "2026-01-01T00:00:00+05:60"])("rejects an invalid cursor before creating a client (%j)", async (olderThan) => {
+    const tool = createAdguardQueryLogTool(() => { throw new Error("unexpected client creation"); });
+    await expect(tool.execute("id", { older_than: olderThan })).rejects.toThrow(/older_than.*timestamp/);
+  });
+
+  it("rejects a cursor with combined filters before creating a client", async () => {
+    const tool = createAdguardQueryLogTool(() => { throw new Error("unexpected client creation"); });
+    await expect(tool.execute("id", { client: "tablet", domain: "example.org", older_than: "2026-01-01T00:00:00Z" }))
+      .rejects.toThrow(/older_than.*client.*domain/);
+  });
+
   it("sends client as the server search and filters the domain locally", async () => {
     const entries = [
       { client: "192.0.2.5", client_info: { name: "Example Tablet" }, question: { name: "Ads.Example.org" } },
       { client: "192.0.2.5", client_info: { name: "Example Tablet" }, question: { name: "news.invalid" } },
     ];
     fake = await startFakeAdGuard([
-      { method: "GET", path: "/control/querylog?limit=200&search=TABLET", status: 200, body: { data: entries } },
+      { method: "GET", path: "/control/querylog?limit=200&search=TABLET", status: 200, body: { data: entries, oldest: "2026-01-01T00:00:00Z" } },
     ]);
     const payload = JSON.parse((await toolFor().execute("id", { limit: 50, client: "TABLET", domain: "example.ORG" })).content[0].text);
     expect(fake.requests[0].path).toBe("/control/querylog?limit=200&search=TABLET");
     expect(fake.requests[0].path).not.toMatch(/search=[^&]*(?:\+|%20)/);
     expect(payload.data).toEqual([entries[0]]);
     expect(payload.truncated).toBe(false);
+    expect(payload.next_older_than).toBeNull();
   });
 
   it("keeps a server client match whose IP was anonymized and client_info dropped", async () => {
@@ -90,13 +136,14 @@ describe("adguard_query_log", () => {
   it.each([[undefined, 200, 50], [10, 40, 10]])("slices to limit and reports truncation (limit %s)", async (limit, fetchLimit, expected) => {
     const entries = Array.from({ length: fetchLimit }, () => ({ client: "192.0.2.5", question: { name: "ads.example.org" } }));
     fake = await startFakeAdGuard([
-      { method: "GET", path: `/control/querylog?limit=${fetchLimit}&search=192.0.2.5`, status: 200, body: { data: entries } },
+      { method: "GET", path: `/control/querylog?limit=${fetchLimit}&search=192.0.2.5`, status: 200, body: { data: entries, oldest: "2026-01-01T00:00:00Z" } },
     ]);
     const args = { client: "192.0.2.5", domain: "example.org", ...(limit ? { limit } : {}) };
     const payload = JSON.parse((await toolFor().execute("id", args)).content[0].text);
     expect(payload.data).toHaveLength(expected);
     expect(payload.truncated).toBe(true);
     expect(payload.truncation_note).toContain(`${fetchLimit}-entry`);
+    expect(payload.next_older_than).toBeNull();
   });
 
   it("uses search for client-only filter", async () => {
