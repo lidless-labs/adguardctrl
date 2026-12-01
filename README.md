@@ -29,7 +29,7 @@
 
 ## What it does
 
-`adguardctrl` speaks the AdGuard Home API across one or more instances, plus optional AdGuardHome Sync status and control. The direct CLI is read-only today, covering server status, stats, the DNS query log, filter lists, named clients, DNS rewrites, DNS and TLS config, DHCP status, and a `check-host` lookup that shows exactly what AdGuard would do with a hostname.
+`adguardctrl` speaks the AdGuard Home API across one or more instances, plus optional AdGuardHome Sync status and control. The direct CLI is read-only today, covering server status, stats, the DNS query log, filter lists, SafeBrowsing and parental filtering status, named clients, DNS rewrites, DNS and TLS config, DHCP status, and a `check-host` lookup that shows exactly what AdGuard would do with a hostname.
 
 For assistant clients, `adguardctrl mcp` starts the stdio MCP adapter used by Claude Desktop, Claude Code, Codex CLI, OpenClaw, Hermes, and other Model Context Protocol clients. That adapter keeps the original `adguard-mcp` tool surface and safety model: reads are open, writes require an explicit `confirm: true`, and destructive operations additionally require `destructive: true`, so an agent cannot disable filtering or wipe rules on a hallucinated call.
 
@@ -69,7 +69,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 
 ## Tools
 
-**Reads (23):** `adguard_status`, `adguard_stats`, `adguard_query_log`, `adguard_list_filter_lists`, `adguard_list_user_rules`, `adguard_list_clients`, `adguard_find_clients`, `adguard_list_blocked_services_catalog`, `adguard_check_host`, `adguard_get_blocked_services`, `adguard_get_dns_config`, `adguard_get_safesearch_settings`, `adguard_list_rewrites`, `adguard_get_rewrite_settings`, `adguard_get_access_list`, `adguard_get_querylog_config`, `adguard_get_stats_config`, `adguard_dhcp_status`, `adguard_dhcp_interfaces`, `adguard_tls_status`, `adguard_sync_status`, `adguard_sync_health`, `adguard_sync_logs`.
+**Reads (24):** `adguard_status`, `adguard_stats`, `adguard_query_log`, `adguard_list_filter_lists`, `adguard_get_filtering_toggles`, `adguard_list_user_rules`, `adguard_list_clients`, `adguard_find_clients`, `adguard_list_blocked_services_catalog`, `adguard_check_host`, `adguard_get_blocked_services`, `adguard_get_dns_config`, `adguard_get_safesearch_settings`, `adguard_list_rewrites`, `adguard_get_rewrite_settings`, `adguard_get_access_list`, `adguard_get_querylog_config`, `adguard_get_stats_config`, `adguard_dhcp_status`, `adguard_dhcp_interfaces`, `adguard_tls_status`, `adguard_sync_status`, `adguard_sync_health`, `adguard_sync_logs`.
 
 | Tool | Description |
 |---|---|
@@ -77,6 +77,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 | `adguard_stats` | 24-hour DNS totals, blocked percentage, top blocked domains, and top clients (`GET /control/stats`). |
 | `adguard_query_log` | Recent DNS queries with client, domain, blocked-only, or response-reason filters (`GET /control/querylog`). Pass `next_older_than` from a full page as `older_than` on the next call with the same filters. The upstream `oldest` field is preserved. `next_older_than` is `null` when there is no usable cursor. Combined client and domain filters search by client on the server and filter domains locally, including IDN forms, with up to 500 entries fetched. This mode reports when the full fetch batch is returned and does not support pagination. |
 | `adguard_list_filter_lists` | Subscribed filter lists with enabled state and rule counts (`GET /control/filtering/status`). |
+| `adguard_get_filtering_toggles` | Global SafeBrowsing and parental filtering states (`GET /control/safebrowsing/status` and `GET /control/parental/status`). Missing or invalid states return `{ "enabled": false, "unknown": true }` for the affected feature. |
 | `adguard_list_user_rules` | Custom user rules (`GET /control/filtering/status`). |
 | `adguard_list_clients` | Configured clients with per-client blocked services and tags (`GET /control/clients`). |
 | `adguard_find_clients` | Exact lookup of client information by IP address, CIDR, MAC address, or ClientID. Pass 1 to 50 identifiers in `ids`. The read-only `POST /control/clients/search` returns entries keyed by identifier. A valid unknown IP can return an entry without a client name. |
@@ -97,7 +98,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 | `adguard_sync_health` | Sync health, returning success only when origin and replicas are healthy (`HEAD /healthz`). |
 | `adguard_sync_logs` | AdGuardHome Sync in-memory logs (`GET /api/v1/logs`). |
 
-**Safe writes (22, require `confirm: true`):** `adguard_add_user_rule`, `adguard_remove_user_rule`, `adguard_add_filter_list`, `adguard_remove_filter_list`, `adguard_toggle_filter_list`, `adguard_set_client_blocked_services`, `adguard_refresh_filter_lists`, `adguard_add_client`, `adguard_update_client`, `adguard_set_blocked_services`, `adguard_toggle_safesearch`, `adguard_toggle_safebrowsing`, `adguard_add_rewrite`, `adguard_update_rewrite`, `adguard_delete_rewrite`, `adguard_toggle_rewrites`, `adguard_set_access_list`, `adguard_update_querylog_config`, `adguard_update_stats_config`, `adguard_validate_tls_config`, `adguard_test_upstream_dns`, `adguard_sync_run`.
+**Safe writes (23, require `confirm: true`):** `adguard_add_user_rule`, `adguard_remove_user_rule`, `adguard_add_filter_list`, `adguard_remove_filter_list`, `adguard_toggle_filter_list`, `adguard_set_client_blocked_services`, `adguard_refresh_filter_lists`, `adguard_add_client`, `adguard_update_client`, `adguard_set_blocked_services`, `adguard_toggle_safesearch`, `adguard_toggle_safebrowsing`, `adguard_toggle_parental`, `adguard_add_rewrite`, `adguard_update_rewrite`, `adguard_delete_rewrite`, `adguard_toggle_rewrites`, `adguard_set_access_list`, `adguard_update_querylog_config`, `adguard_update_stats_config`, `adguard_validate_tls_config`, `adguard_test_upstream_dns`, `adguard_sync_run`.
 
 | Tool | Description |
 |---|---|
@@ -113,6 +114,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 | `adguard_set_blocked_services` | Set global blocked services and an optional weekly schedule (`PUT /control/blocked_services/update`). |
 | `adguard_toggle_safesearch` | Enable or disable SafeSearch globally with optional per-engine flags (`PUT /control/safesearch/settings`). |
 | `adguard_toggle_safebrowsing` | Enable or disable SafeBrowsing (`POST /control/safebrowsing/enable` or `/disable`). |
+| `adguard_toggle_parental` | Enable or disable global parental filtering (`POST /control/parental/enable` or `/disable`). |
 | `adguard_add_rewrite` | Add a DNS rewrite rule (`POST /control/rewrite/add`). |
 | `adguard_update_rewrite` | Update a DNS rewrite rule (`PUT /control/rewrite/update`). |
 | `adguard_delete_rewrite` | Delete a DNS rewrite rule (`POST /control/rewrite/delete`). |
@@ -188,6 +190,7 @@ adguardctrl check-host youtube.com --client kid-tablet
 adguardctrl clients list
 adguardctrl clients find 192.0.2.10 kid-tablet --json
 adguardctrl filters list
+adguardctrl filtering-toggles --instance secondary --json
 adguardctrl rewrites list
 adguardctrl dns-config
 adguardctrl tls status              # private key is redacted

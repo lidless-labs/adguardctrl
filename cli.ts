@@ -13,6 +13,7 @@ import {
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
 import { areClientSearchIds, CLIENT_SEARCH_IDS_ERROR, searchClients } from "./src/tools/adguard_find_clients.ts";
+import { getFilteringToggles } from "./src/tools/adguard_get_filtering_toggles.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
 import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult, queryLogRetryHint } from "./src/query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
@@ -53,6 +54,7 @@ export type Parsed =
   | { kind: "clients-find"; json: boolean; instance?: string; ids: string[] }
   | { kind: "rules-list"; json: boolean; instance?: string }
   | { kind: "filters-list"; json: boolean; instance?: string }
+  | { kind: "filtering-toggles"; json: boolean; instance?: string }
   | { kind: "blocked-services-list"; json: boolean; instance?: string }
   | { kind: "blocked-services-catalog"; json: boolean; instance?: string }
   | { kind: "rewrites-list"; json: boolean; instance?: string }
@@ -83,6 +85,7 @@ AdGuard Home (read-only):
   clients find <id> [<id>...]   Find client information by exact IP, CIDR, MAC, or ClientID (1-50 IDs)
   rules list                   Custom user-rules block
   filters list                 Subscribed filter lists
+  filtering-toggles            SafeBrowsing and parental filtering status
   blocked-services list        Global blocked-services list + schedule
   blocked-services catalog     Services AGH can block per-client
   rewrites list                DNS rewrite rules
@@ -217,6 +220,9 @@ export function parseArgs(argv: string[]): Parsed {
       return parseSub(args, json, instance, "rules", { list: "rules-list" });
     case "filters":
       return parseSub(args, json, instance, "filters", { list: "filters-list" });
+    case "filtering-toggles":
+      ensureNoExtra(args);
+      return { kind: "filtering-toggles", json, instance };
     case "blocked-services":
       return parseSub(args, json, instance, "blocked-services", {
         list: "blocked-services-list",
@@ -624,6 +630,11 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       const c = deps.makeClient(parsed.instance);
       const r = await c.get("/control/filtering/status");
       return emit(r, () => renderFilters(r), parsed.json);
+    }
+    case "filtering-toggles": {
+      const toggles = await getFilteringToggles(deps.makeClient(parsed.instance));
+      return emit(toggles, () => Object.entries(toggles)
+        .map(([name, status]) => `${name}: ${status.unknown ? "unknown" : status.enabled}`).join("\n"), parsed.json);
     }
     case "blocked-services-list": {
       const c = deps.makeClient(parsed.instance);

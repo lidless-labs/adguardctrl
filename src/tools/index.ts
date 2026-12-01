@@ -2,6 +2,7 @@ import { createAdguardStatusTool } from "./adguard_status.ts";
 import { createAdguardStatsTool } from "./adguard_stats.ts";
 import { createAdguardQueryLogTool } from "./adguard_query_log.ts";
 import { createAdguardListFilterListsTool } from "./adguard_list_filter_lists.ts";
+import { createAdguardGetFilteringTogglesTool } from "./adguard_get_filtering_toggles.ts";
 import { createAdguardListUserRulesTool } from "./adguard_list_user_rules.ts";
 import { createAdguardListClientsTool } from "./adguard_list_clients.ts";
 import { createAdguardFindClientsTool } from "./adguard_find_clients.ts";
@@ -24,6 +25,7 @@ import { createAdguardUpdateClientTool } from "./adguard_update_client.ts";
 import { createAdguardSetBlockedServicesTool } from "./adguard_set_blocked_services.ts";
 import { createAdguardToggleSafesearchTool } from "./adguard_toggle_safesearch.ts";
 import { createAdguardToggleSafebrowsingTool } from "./adguard_toggle_safebrowsing.ts";
+import { createAdguardToggleParentalTool } from "./adguard_toggle_parental.ts";
 import { createAdguardDeleteClientTool } from "./adguard_delete_client.ts";
 import { createAdguardClearQueryLogTool } from "./adguard_clear_query_log.ts";
 import { createAdguardResetStatsTool } from "./adguard_reset_stats.ts";
@@ -57,6 +59,7 @@ export {
   createAdguardStatsTool,
   createAdguardQueryLogTool,
   createAdguardListFilterListsTool,
+  createAdguardGetFilteringTogglesTool,
   createAdguardListUserRulesTool,
   createAdguardListClientsTool,
   createAdguardFindClientsTool,
@@ -79,6 +82,7 @@ export {
   createAdguardSetBlockedServicesTool,
   createAdguardToggleSafesearchTool,
   createAdguardToggleSafebrowsingTool,
+  createAdguardToggleParentalTool,
   createAdguardDeleteClientTool,
   createAdguardClearQueryLogTool,
   createAdguardResetStatsTool,
@@ -118,6 +122,7 @@ export function buildAllTools(getClient: ClientFactory, getSyncClient: SyncClien
     createAdguardStatsTool(getClient),
     createAdguardQueryLogTool(getClient),
     createAdguardListFilterListsTool(getClient),
+    createAdguardGetFilteringTogglesTool(getClient),
     createAdguardListUserRulesTool(getClient),
     createAdguardListClientsTool(getClient),
     createAdguardFindClientsTool(getClient),
@@ -150,6 +155,7 @@ export function buildAllTools(getClient: ClientFactory, getSyncClient: SyncClien
     createAdguardSetBlockedServicesTool(getClient),
     createAdguardToggleSafesearchTool(getClient),
     createAdguardToggleSafebrowsingTool(getClient),
+    createAdguardToggleParentalTool(getClient),
     createAdguardAddRewriteTool(getClient),
     createAdguardUpdateRewriteTool(getClient),
     createAdguardDeleteRewriteTool(getClient),

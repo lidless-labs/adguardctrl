@@ -1,8 +1,10 @@
 import { once } from "node:events";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { beforeAll, describe, expect, it } from "vitest";
+import { startFakeAdGuard } from "./fake-adguard.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cliJs = join(root, "dist", "cli.js");
@@ -12,6 +14,38 @@ beforeAll(() => {
 });
 
 describe("cli entrypoint", () => {
+  it("reads filtering toggles from the requested instance in JSON and text", async () => {
+    const fake = await startFakeAdGuard([
+      { method: "GET", path: "/control/safebrowsing/status", status: 200, body: { enabled: true } },
+      { method: "GET", path: "/control/parental/status", status: 200, body: {} },
+    ]);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("ADGUARD")));
+    const options = {
+      cwd: root,
+      env: {
+        ...env,
+        ADGUARD_DEFAULT_INSTANCE: "primary",
+        ADGUARD_PRIMARY_URL: `${fake.baseUrl}/primary`,
+        ADGUARD_PRIMARY_USERNAME: "test-admin",
+        ADGUARD_PRIMARY_PASSWORD: "test-password",
+        ADGUARD_SECONDARY_URL: fake.baseUrl,
+        ADGUARD_SECONDARY_USERNAME: "test-admin",
+        ADGUARD_SECONDARY_PASSWORD: "test-password",
+      },
+    };
+    const args = [cliJs, "filtering-toggles", "--instance", "secondary"];
+    try {
+      const json = await promisify(execFile)(process.execPath, [...args, "--json"], options);
+      expect(JSON.parse(json.stdout)).toEqual({ safebrowsing: { enabled: true }, parental: { enabled: false, unknown: true } });
+      expect(json.stderr).toContain("Untrusted AdGuard data");
+      const text = await promisify(execFile)(process.execPath, args, options);
+      expect(text.stdout).toContain("safebrowsing: true\nparental: unknown");
+      expect(fake.requests.map((request) => request.method)).toEqual(["GET", "GET", "GET", "GET"]);
+    } finally {
+      await fake.close();
+    }
+  });
+
   it("reports invalid ADGUARD_REQUEST_TIMEOUT_MS via operatorErrorMessage, not FiberFailure", () => {
     const result = spawnSync(process.execPath, [cliJs, "help"], {
       cwd: root,
