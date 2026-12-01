@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { request } from "node:http";
+import { request, type OutgoingHttpHeaders } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
 import { createHttpServer, type HttpServerHandle } from "../src/http.ts";
 import { startFakeAdGuard, type FakeAdGuard } from "./fake-adguard.ts";
 import { redact } from "../src/security.ts";
@@ -45,6 +46,17 @@ async function start(extra = {}) {
   http = await createHttpServer();
   return `http://localhost:${http.port}`;
 }
+async function rawGet(path: string, headers: OutgoingHttpHeaders = {}) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    const req = request({ hostname: "127.0.0.1", port: http!.port, path, headers }, (res) => {
+      res.on("error", reject);
+      res.resume();
+      res.on("end", () => resolve(res.statusCode));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
 async function connect(url: string) {
   const transport = new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
     requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } },
@@ -61,7 +73,8 @@ describe("authenticated Streamable HTTP", () => {
     const response = await fetch(`${url}/mcp`, { method: "POST", headers: authorization ? { authorization } : {} });
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe("Bearer");
-    expect(await response.text()).toBe("Unauthorized");
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
   });
 
   it("exposes only liveness without authentication", async () => {
@@ -93,25 +106,33 @@ describe("authenticated Streamable HTTP", () => {
     { origin: "https://evil.example.com" },
     { origin: "null" },
     { origin: "http://localhost.evil.example.com" },
+    { origin: "http://127.0.0.2" },
     { host: "evil.example.com" },
     { host: "localhost@evil.example.com" },
   ])("rejects rebinding headers %j", async (headers) => {
-    const url = await start();
-    const status = await new Promise<number | undefined>((resolve, reject) => {
-      const req = request(`${url}/mcp`, { method: "POST", headers: { ...headers, authorization: `Bearer ${TOKEN}` } }, (res) => {
-        res.resume();
-        res.on("end", () => resolve(res.statusCode));
-      });
-      req.on("error", reject);
-      req.end();
-    });
-    expect(status).toBe(403);
+    await start();
+    expect(await rawGet("/mcp", { ...headers, authorization: `Bearer ${TOKEN}` })).toBe(403);
   });
 
-  it("accepts a loopback Origin", async () => {
-    const url = await start();
-    const response = await fetch(`${url}/mcp`, { method: "POST", headers: { origin: url } });
-    expect(response.status).toBe(401);
+  it.each(["localhost", "127.0.0.1", "[::1]"])("accepts literal loopback Host and Origin %s", async (host) => {
+    await start();
+    expect(await rawGet("/mcp", { host: `${host}:3111`, origin: `http://${host}:3111` })).toBe(401);
+  });
+
+  it.each([
+    "/mcp?probe=1", "/healthz?probe=1", "/mcp/", "/healthz/", "/./mcp", "/./healthz", "/%6dcp",
+  ])("rejects the nonliteral request target %s", async (path) => {
+    await start();
+    expect(await rawGet(path, { authorization: `Bearer ${TOKEN}` })).toBe(404);
+  });
+
+  it("ignores HTTP allowlist environment variables", async () => {
+    await start({
+      ADGUARD_MCP_HTTP_ALLOWED_HOSTS: "allowlisted.example.com",
+      ADGUARD_MCP_HTTP_ALLOWED_ORIGINS: "https://allowlisted.example.com",
+    });
+    expect(await rawGet("/healthz", { host: "allowlisted.example.com" })).toBe(403);
+    expect(await rawGet("/healthz", { origin: "https://allowlisted.example.com" })).toBe(403);
   });
 
   it.each([undefined, "", "   ", env.ADGUARD_PRIMARY_USERNAME, env.ADGUARD_PRIMARY_PASSWORD,
@@ -190,14 +211,30 @@ describe("authenticated Streamable HTTP", () => {
   it("expires idle sessions even with an SSE channel open", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const url = await start();
-    const { transport } = await connect(url);
-    const id = transport.sessionId!;
+    const initialized = await fetch(`${url}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${TOKEN}`, "content-type": "application/json", accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "initialize",
+        params: { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "idle-test", version: "1" } },
+      }),
+    });
+    expect(initialized.status).toBe(200);
+    await initialized.json();
+    const id = initialized.headers.get("mcp-session-id")!;
+    expect(id).toBeTruthy();
+    const headers = { authorization: `Bearer ${TOKEN}`, "mcp-session-id": id, accept: "text/event-stream" };
+    const stream = await fetch(`${url}/mcp`, { headers, signal: AbortSignal.timeout(4_000) });
+    expect(stream.status).toBe(200);
+    expect(stream.headers.get("content-type")).toContain("text/event-stream");
+    expect(await rawGet("/mcp", headers)).toBe(409);
+    const streamBody = stream.text();
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60_000);
     await vi.advanceTimersByTimeAsync(60_000);
-    const response = await fetch(`${url}/mcp`, {
-      headers: { authorization: `Bearer ${TOKEN}`, "mcp-session-id": id, accept: "text/event-stream" },
-    });
-    expect(response.status).toBe(404);
+    await streamBody;
+    expect(await rawGet("/mcp", headers)).toBe(404);
   });
 
   it("keeps write and destructive confirmation local to each call across sessions", async () => {

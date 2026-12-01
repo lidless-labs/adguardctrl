@@ -327,16 +327,26 @@ resolved using the existing `ADGUARDHOME_SYNC_*` / `ADGUARD_SYNC_*` precedence.
 Token comparisons use SHA-256 digests and constant-time comparison. The token is
 registered with the secret redactor.
 
-The resolved listener address is printed to stderr. `/mcp` accepts Streamable
-HTTP POST, GET, and DELETE with bearer authentication on every request.
-`GET /healthz` requires no token and returns only `{"status":"ok"}`.
-Host and Origin checks run before authentication. Host must match the bound host
-or a loopback alias. A supplied Origin must be an HTTP or HTTPS loopback origin.
+Startup prints the listener URL to stderr with the configured host and actual
+port. `/mcp` accepts Streamable HTTP POST, GET, and DELETE with bearer
+authentication on every request, including loopback requests. `GET /healthz`
+requires no token and returns only `{"status":"ok"}`. Both routes require the
+literal request target and return 404 for a query string or trailing slash.
+Host and Origin checks run before authentication. Host must match the configured
+host or one of `localhost`, `127.0.0.1`, and `[::1]`. A supplied Origin must
+be an HTTP or HTTPS origin using one of those three loopback names or addresses.
+
+The shared transport returns JSON for HTTP errors it generates. Invalid bearer
+authentication still returns 401 with `WWW-Authenticate: Bearer` and now has
+the body `{"error":"Unauthorized"}`. Bearer token comparisons ignore surrounding
+whitespace.
+
 The listener limits bodies to 1 MiB, request receipt to 30 seconds, headers to 10 seconds,
 and sessions to 128. Sessions idle for 30 minutes expire on a minute timer.
 Active POST requests prevent idle expiry. An open SSE channel alone does not.
-SIGTERM and SIGINT close the sessions and listener. Clients must initialize again
-after expiry or restart.
+SIGTERM and SIGINT stop the listener and give active calls up to five seconds to
+finish before dropping connections. Clients must initialize again after expiry
+or restart.
 
 Each session owns a fresh MCP server, tool objects, and request handlers. Write
 gates have no pending approvals or process-wide write-enable flag: every call
@@ -431,8 +441,8 @@ carry a truncation flag and marker. The provenance notice remains present, and
 the whole serialized result stays within 90,000 bytes. Error results use the same
 escaping, provenance, and size limit after secret redaction.
 
-The bundled HTTP kernel is pinned to effect-operator-kit commit
-`5db1049f26e14bfbe49cfd9631cc84cca7f7247b`.
+The bundled HTTP code is pinned to effect-operator-kit commit
+`f4f674f42688bbf88af89861c8675638c91a8fce`.
 
 CLI human-readable responses begin with the same untrusted-data notice and escape
 terminal controls and boundary delimiters. `--json` keeps normal payload JSON on
