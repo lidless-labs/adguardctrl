@@ -22,12 +22,16 @@ it("bounds CLI JSON output with a valid truncation object and provenance", async
   const out: string[] = [], err: string[] = [];
   const deps: CliDeps = {
     out: (s) => out.push(s), err: (s) => err.push(s), startServer: vi.fn(),
-    makeClient: () => ({ get: async () => ({ data: "x".repeat(200_000) }) }) as unknown as AdGuardClient,
+    makeClient: () => ({ get: async () => ({
+      data: [{ details: "x".repeat(200_000) }], oldest: "2026-01-01T00:00:00Z",
+    }) }) as unknown as AdGuardClient,
     makeSyncClient: () => ({}) as AdGuardSyncClient,
   };
-  expect(await run(["querylog", "--json"], deps)).toBe(0);
+  expect(await run(["querylog", "--json", "--limit", "1"], deps)).toBe(0);
   expect(Buffer.byteLength(out.join("\n") + err.join("\n"))).toBeLessThanOrEqual(90_000);
-  expect(JSON.parse(out.join("\n"))).toMatchObject({ truncated: true });
+  const payload = JSON.parse(out.join("\n"));
+  expect(payload).toMatchObject({ truncated: true, hint: expect.stringMatching(/same cursor.*smaller limit/) });
+  expect(payload).not.toHaveProperty("oldest");
   expect(err.join("\n")).toContain("Untrusted AdGuard data");
 });
 

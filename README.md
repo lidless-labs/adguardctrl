@@ -200,7 +200,7 @@ To page backward, run `adguardctrl querylog --limit 20` and use the `--older-tha
 adguardctrl querylog --limit 20 --older-than '2026-01-01T00:00:00.123456789+02:30'
 ```
 
-With `--json`, use the upstream `oldest` timestamp as the cursor when `data` contains exactly the requested number of entries and `oldest` is a valid timestamp with a timezone. Pagination is unavailable when `--client` and `--domain` are used together.
+With `--json`, use the upstream `oldest` timestamp as the cursor when `data` contains exactly the requested number of entries and `oldest` is a valid timestamp with a timezone. If MCP or CLI JSON reports a truncated page, retry with the same cursor and a smaller limit before continuing. Pagination is unavailable when `--client` and `--domain` are used together.
 
 Run `adguardctrl help` for the full command and flag list. `--instance <name>` targets a non-default AdGuard Home box; `--json` emits raw JSON instead of the concise human-readable summary. Exit codes: `0` success, `1` runtime error (backend unreachable / call failed, and `sync health` when not healthy), `2` usage error (unknown command/flag or bad value).
 

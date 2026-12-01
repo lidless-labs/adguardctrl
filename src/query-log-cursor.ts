@@ -1,3 +1,5 @@
+import { jsonToolResult } from "./tools/_util.ts";
+
 // AdGuard Home parses older_than as RFC3339Nano.
 const CURSOR_PATTERN = /^(\d{4}-(?:0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]))T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
@@ -17,4 +19,18 @@ export function nextQueryLogCursor(log: { data?: unknown; oldest?: unknown } | n
     return log.oldest;
   }
   return null;
+}
+
+export function queryLogJsonResult(log: unknown): ReturnType<typeof jsonToolResult> {
+  const result = jsonToolResult(log);
+  const cap = result.structuredContent;
+  if (cap?.truncated !== true) return result;
+
+  // The upstream cursor advances past the omitted rows. Ask callers to retry the page.
+  const retry = {
+    ...cap,
+    returnedBytes: 0,
+    hint: "Retry this page with the same cursor and a smaller limit.",
+  };
+  return { ...jsonToolResult(retry), structuredContent: retry };
 }

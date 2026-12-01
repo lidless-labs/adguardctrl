@@ -50,6 +50,22 @@ describe("adguard_query_log", () => {
     expect(await page({ older_than: secondPage.next_older_than })).toEqual({ ...last, next_older_than: null });
   });
 
+  it("tells callers how to retry an oversized full page without skipping entries", async () => {
+    const oldest = "2026-01-01T00:00:00Z";
+    const row = { time: oldest, details: "x".repeat(100_000) };
+    fake = await startFakeAdGuard([
+      { method: "GET", path: "/control/querylog?limit=2", status: 200, body: { data: [row, row], oldest } },
+    ]);
+
+    const result = await toolFor().execute("id", { limit: 2 });
+
+    const payload = JSON.parse(result.content[0].text);
+    expect(payload).toMatchObject({ truncated: true, hint: expect.stringMatching(/same cursor.*smaller limit/) });
+    expect(payload).not.toHaveProperty("oldest");
+    expect(payload).not.toHaveProperty("next_older_than");
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(90_000);
+  });
+
   it.each([
     { data: [] },
     { data: [{}] },

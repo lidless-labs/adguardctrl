@@ -13,7 +13,7 @@ import {
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
-import { isQueryLogCursor, nextQueryLogCursor } from "./src/query-log-cursor.ts";
+import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult } from "./src/query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
 
 const VERSION = "0.3.2";
@@ -522,9 +522,11 @@ function boundedUntrustedText(text: string, footer = ""): string {
 }
 
 async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: CliDeps): Promise<number> {
-  const emit = (raw: unknown, render: () => string, json: boolean, footer = ""): number => {
+  const emit = (
+    raw: unknown, render: () => string, json: boolean, footer = "", formatJson = jsonToolResult,
+  ): number => {
     if (json) {
-      const result = jsonToolResult(raw);
+      const result = formatJson(raw);
       // Keep --json parseable even when the original response is too large.
       deps.out(result.structuredContent?.truncated
         ? JSON.stringify(result.structuredContent, null, 2) : result.content[0].text);
@@ -564,7 +566,7 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       if (!combinedFilters) {
         const next = nextQueryLogCursor(response, parsed.limit);
         const footer = next === null ? "\nEnd of query log." : `\nNext page: --older-than ${next}`;
-        return emit(response, () => renderQuerylog(response), parsed.json, footer);
+        return emit(response, () => renderQuerylog(response), parsed.json, footer, queryLogJsonResult);
       }
       const r = filterCombinedQueryLog(response, parsed.client!, parsed.domain!, parsed.limit, fetchLimit);
       return emit(r, () => renderQuerylog(r), parsed.json);
