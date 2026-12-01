@@ -189,7 +189,7 @@ describe("run", () => {
   it.each([
     { data: [{ question: { name: "example.org" } }], footer: "Next page: --older-than 2026-01-01T00:00:00Z" },
     { data: [], footer: "End of query log." },
-    { data: [{ question: { name: "x".repeat(100_000) } }], footer: "Next page: --older-than 2026-01-01T00:00:00Z" },
+    { data: [{ question: { name: "x".repeat(100_000) } }], footer: "This page exceeds the output cap at the minimum limit. Keep the same cursor and narrow the filters if appropriate." },
   ])("prints the querylog page footer last (%#)", async ({ data, footer }) => {
     const { deps, out } = capture({ get: vi.fn().mockResolvedValue({ data, oldest: "2026-01-01T00:00:00Z" }) });
     expect(await run(["querylog", "--limit", "1"], deps)).toBe(0);

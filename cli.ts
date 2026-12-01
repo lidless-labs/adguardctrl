@@ -13,7 +13,7 @@ import {
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
-import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult } from "./src/query-log-cursor.ts";
+import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult, queryLogRetryHint } from "./src/query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
 
 const VERSION = "0.3.2";
@@ -505,7 +505,7 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
   try {
     return await dispatch(parsed, deps);
   } catch (error) {
-    deps.err(boundedUntrustedText(redact(operatorErrorMessage(error)) as string));
+    deps.err(boundedUntrustedText(redact(operatorErrorMessage(error)) as string).text);
     deps.err(UNTRUSTED_DATA_NOTICE);
     return 1;
   }
@@ -514,25 +514,29 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
 type DispatchKind = Exclude<Parsed["kind"], "help" | "version" | "mcp">;
 
 /** Reserve space for provenance and any footer before applying the text cap. */
-function boundedUntrustedText(text: string, footer = ""): string {
+function boundedUntrustedText(text: string, reservedBytes = 0): ReturnType<typeof boundText> {
   const escaped = text.replace(/[<>&\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029]/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  const maxBytes = DEFAULT_MAX_OUTPUT_BYTES - Buffer.byteLength(UNTRUSTED_DATA_NOTICE) - 1 - Buffer.byteLength(footer);
-  return boundText(escaped, maxBytes).text;
+  const maxBytes = DEFAULT_MAX_OUTPUT_BYTES - Buffer.byteLength(UNTRUSTED_DATA_NOTICE) - 1 - reservedBytes;
+  return boundText(escaped, maxBytes);
 }
 
 async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: CliDeps): Promise<number> {
   const emit = (
-    raw: unknown, render: () => string, json: boolean, footer = "", formatJson = jsonToolResult,
+    raw: unknown, render: () => string, json: boolean, queryLog?: { footer: string; limit: number },
   ): number => {
     if (json) {
-      const result = formatJson(raw);
+      const result = queryLog ? queryLogJsonResult(raw, queryLog.limit) : jsonToolResult(raw);
       // Keep --json parseable even when the original response is too large.
       deps.out(result.structuredContent?.truncated
         ? JSON.stringify(result.structuredContent, null, 2) : result.content[0].text);
       deps.err(UNTRUSTED_DATA_NOTICE);
     } else {
-      deps.out(`${UNTRUSTED_DATA_NOTICE}\n${boundedUntrustedText(render(), footer)}${footer}`);
+      const footer = queryLog?.footer ?? "";
+      const retryFooter = queryLog ? `\n${queryLogRetryHint(queryLog.limit)}` : "";
+      const reservedBytes = Math.max(Buffer.byteLength(footer), Buffer.byteLength(retryFooter));
+      const page = boundedUntrustedText(render(), reservedBytes);
+      deps.out(`${UNTRUSTED_DATA_NOTICE}\n${page.text}${page.truncated ? retryFooter : footer}`);
     }
     return 0;
   };
@@ -566,7 +570,7 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       if (!combinedFilters) {
         const next = nextQueryLogCursor(response, parsed.limit);
         const footer = next === null ? "\nEnd of query log." : `\nNext page: --older-than ${next}`;
-        return emit(response, () => renderQuerylog(response), parsed.json, footer, queryLogJsonResult);
+        return emit(response, () => renderQuerylog(response), parsed.json, { footer, limit: parsed.limit });
       }
       const r = filterCombinedQueryLog(response, parsed.client!, parsed.domain!, parsed.limit, fetchLimit);
       return emit(r, () => renderQuerylog(r), parsed.json);

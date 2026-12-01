@@ -18,21 +18,45 @@ it.each([false, true])("labels and escapes query-log output (json=%s)", async (j
   if (json) expect(JSON.parse(out.join("\n"))).toEqual(payload);
 });
 
-it("bounds CLI JSON output with a valid truncation object and provenance", async () => {
+it.each([
+  [1, /minimum limit.*same cursor/],
+  [2, /same cursor.*smaller limit/],
+])("bounds CLI JSON output at limit %i with a useful retry hint", async (limit, hint) => {
   const out: string[] = [], err: string[] = [];
   const deps: CliDeps = {
     out: (s) => out.push(s), err: (s) => err.push(s), startServer: vi.fn(),
     makeClient: () => ({ get: async () => ({
-      data: [{ details: "x".repeat(200_000) }], oldest: "2026-01-01T00:00:00Z",
+      data: Array.from({ length: limit }, () => ({ details: "x".repeat(100_000) })), oldest: "2026-01-01T00:00:00Z",
     }) }) as unknown as AdGuardClient,
     makeSyncClient: () => ({}) as AdGuardSyncClient,
   };
-  expect(await run(["querylog", "--json", "--limit", "1"], deps)).toBe(0);
+  expect(await run(["querylog", "--json", "--limit", String(limit)], deps)).toBe(0);
   expect(Buffer.byteLength(out.join("\n") + err.join("\n"))).toBeLessThanOrEqual(90_000);
   const payload = JSON.parse(out.join("\n"));
-  expect(payload).toMatchObject({ truncated: true, hint: expect.stringMatching(/same cursor.*smaller limit/) });
+  expect(payload).toMatchObject({ truncated: true, hint: expect.stringMatching(hint) });
   expect(payload).not.toHaveProperty("oldest");
   expect(err.join("\n")).toContain("Untrusted AdGuard data");
+});
+
+it.each([500, 499])("retries capped human-readable pages with %i records", async (count) => {
+  const out: string[] = [];
+  const domain = "x".repeat(55);
+  const data = Array.from({ length: count }, (_, i) => ({
+    question: { name: `row-${i}.${domain}.${domain}.${domain}.${domain}.example` },
+  }));
+  const deps: CliDeps = {
+    out: (s) => out.push(s), err: vi.fn(), startServer: vi.fn(),
+    makeClient: () => ({ get: async () => ({ data, oldest: "2026-01-01T00:00:00Z" }) }) as unknown as AdGuardClient,
+    makeSyncClient: () => ({}) as AdGuardSyncClient,
+  };
+
+  expect(await run(["querylog", "--limit", "500"], deps)).toBe(0);
+  const output = out.join("\n");
+  expect(Buffer.byteLength(output)).toBeLessThanOrEqual(90_000);
+  expect(output).toContain("[truncated:");
+  expect(output.split("\n").at(-1)).toMatch(/same cursor.*smaller limit/);
+  expect(output).not.toContain("Next page:");
+  expect(output).not.toContain("End of query log.");
 });
 
 it("bounds and escapes upstream errors while preserving redaction and provenance", async () => {

@@ -64,7 +64,7 @@ export function createAdguardQueryLogTool(getClient: ClientFactory) {
       }
       const client = getClient(args.instance);
       const log = await client.get(`/control/querylog?${params.toString()}`) as Record<string, any>;
-      if (!combinedFilters) return queryLogJsonResult({ ...log, next_older_than: nextQueryLogCursor(log, limit) });
+      if (!combinedFilters) return queryLogJsonResult({ ...log, next_older_than: nextQueryLogCursor(log, limit) }, limit);
       const filtered = filterCombinedQueryLog(log, args.client!, args.domain!, limit, fetchLimit);
       return jsonToolResult({ ...filtered, next_older_than: null });
     },

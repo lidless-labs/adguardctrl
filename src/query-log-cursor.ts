@@ -21,7 +21,13 @@ export function nextQueryLogCursor(log: { data?: unknown; oldest?: unknown } | n
   return null;
 }
 
-export function queryLogJsonResult(log: unknown): ReturnType<typeof jsonToolResult> {
+export function queryLogRetryHint(limit: number): string {
+  return limit === 1
+    ? "This page exceeds the output cap at the minimum limit. Keep the same cursor and narrow the filters if appropriate."
+    : "Retry this page with the same cursor and a smaller limit.";
+}
+
+export function queryLogJsonResult(log: unknown, limit: number): ReturnType<typeof jsonToolResult> {
   const result = jsonToolResult(log);
   const cap = result.structuredContent;
   if (cap?.truncated !== true) return result;
@@ -30,7 +36,7 @@ export function queryLogJsonResult(log: unknown): ReturnType<typeof jsonToolResu
   const retry = {
     ...cap,
     returnedBytes: 0,
-    hint: "Retry this page with the same cursor and a smaller limit.",
+    hint: queryLogRetryHint(limit),
   };
   return { ...jsonToolResult(retry), structuredContent: retry };
 }

@@ -66,6 +66,20 @@ describe("adguard_query_log", () => {
     expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(90_000);
   });
 
+  it("reports the output cap clearly at the minimum limit", async () => {
+    const oldest = "2026-01-01T00:00:00Z";
+    const data = [{ time: oldest, details: "x".repeat(100_000) }];
+    fake = await startFakeAdGuard([
+      { method: "GET", path: "/control/querylog?limit=1", status: 200, body: { data, oldest } },
+    ]);
+
+    const result = await toolFor().execute("id", { limit: 1 });
+
+    const payload = JSON.parse(result.content[0].text);
+    expect(payload).toMatchObject({ truncated: true, hint: expect.stringMatching(/minimum limit.*same cursor/) });
+    expect(payload).not.toHaveProperty("next_older_than");
+  });
+
   it.each([
     { data: [] },
     { data: [{}] },
