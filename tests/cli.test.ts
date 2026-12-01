@@ -127,6 +127,50 @@ describe("parseArgs", () => {
 });
 
 describe("run", () => {
+  it("looks up exact client IDs on the selected instance and emits the raw JSON array", async () => {
+    const payload = [{ "192.0.2.10": { name: "<laptop>", filtering_enabled: true } }];
+    const post = vi.fn().mockResolvedValue(payload);
+    const { out, err, deps, madeWith } = capture({ post });
+    expect(await run(["clients", "find", "192.0.2.10", "tablet", "--instance", "secondary", "--json"], deps)).toBe(0);
+    expect(madeWith).toEqual(["secondary"]);
+    expect(post).toHaveBeenCalledExactlyOnceWith("/control/clients/search", {
+      clients: [{ id: "192.0.2.10" }, { id: "tablet" }],
+    });
+    expect(JSON.parse(out[0])).toEqual(payload);
+    expect(out[0]).not.toContain("<laptop>");
+    expect(err[0]).toContain("Untrusted AdGuard data");
+  });
+
+  it("summarizes an empty client lookup in human-readable output", async () => {
+    const { out, deps } = capture({ post: vi.fn().mockResolvedValue([]) });
+    expect(await run(["clients", "find", "missing"], deps)).toBe(0);
+    expect(out[0]).toContain("Client search entries (0)");
+  });
+
+  it("prints an unnamed upstream entry for an unknown IP", async () => {
+    const address = "192.0.2.11";
+    const payload = [{ [address]: { name: "", ids: [address], disallowed: false } }];
+    const { out, deps } = capture({ post: vi.fn().mockResolvedValue(payload) });
+    expect(await run(["clients", "find", address], deps)).toBe(0);
+    expect(out[0].split("\n").slice(-2)).toEqual(["Client search entries (1):", address]);
+  });
+
+  it("returns a parseable truncation result for an oversized client lookup", async () => {
+    const { out, deps } = capture({ post: vi.fn().mockResolvedValue([{ tablet: { name: "x".repeat(100_000) } }]) });
+    expect(await run(["clients", "find", "tablet", "--json"], deps)).toBe(0);
+    expect(JSON.parse(out[0])).toMatchObject({ truncated: true });
+    expect(Buffer.byteLength(out[0])).toBeLessThan(90_000);
+  });
+
+  it.each([[], [""], [" \t"], Array(51).fill("tablet"), ["tablet", "--confirm"], ["tablet", "--destructive"]].map((ids) => ({ ids })))(
+    "rejects invalid client lookup arguments before selecting an instance ($ids)", async ({ ids }) => {
+      const { deps, madeWith, out } = capture();
+      expect(await run(["clients", "find", ...ids], deps)).toBe(2);
+      expect(madeWith).toEqual([]);
+      expect(out).toEqual([]);
+    },
+  );
+
   it("prints human status output and exits 0", async () => {
     const client = { get: vi.fn().mockResolvedValue({ protection_enabled: true, running: true, version: "v0.107.50" }) };
     const { out, deps, madeWith } = capture(client);

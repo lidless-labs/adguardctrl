@@ -4,6 +4,7 @@ import { createAdguardQueryLogTool } from "./adguard_query_log.ts";
 import { createAdguardListFilterListsTool } from "./adguard_list_filter_lists.ts";
 import { createAdguardListUserRulesTool } from "./adguard_list_user_rules.ts";
 import { createAdguardListClientsTool } from "./adguard_list_clients.ts";
+import { createAdguardFindClientsTool } from "./adguard_find_clients.ts";
 import { createAdguardListBlockedServicesCatalogTool } from "./adguard_list_blocked_services_catalog.ts";
 import { createAdguardAddUserRuleTool } from "./adguard_add_user_rule.ts";
 import { createAdguardRemoveUserRuleTool } from "./adguard_remove_user_rule.ts";
@@ -58,6 +59,7 @@ export {
   createAdguardListFilterListsTool,
   createAdguardListUserRulesTool,
   createAdguardListClientsTool,
+  createAdguardFindClientsTool,
   createAdguardListBlockedServicesCatalogTool,
   createAdguardAddUserRuleTool,
   createAdguardRemoveUserRuleTool,
@@ -118,6 +120,7 @@ export function buildAllTools(getClient: ClientFactory, getSyncClient: SyncClien
     createAdguardListFilterListsTool(getClient),
     createAdguardListUserRulesTool(getClient),
     createAdguardListClientsTool(getClient),
+    createAdguardFindClientsTool(getClient),
     createAdguardListBlockedServicesCatalogTool(getClient),
     createAdguardCheckHostTool(getClient),
     createAdguardGetBlockedServicesTool(getClient),

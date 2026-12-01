@@ -14,6 +14,7 @@ export const TOOL_TIERS: Readonly<Record<string, ToolTier>> = {
   adguard_list_filter_lists: "read",
   adguard_list_user_rules: "read",
   adguard_list_clients: "read",
+  adguard_find_clients: "read",
   adguard_list_blocked_services_catalog: "read",
   adguard_check_host: "read",
   adguard_get_blocked_services: "read",

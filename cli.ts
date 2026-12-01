@@ -12,6 +12,7 @@ import {
 } from "./src/config.ts";
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
+import { areClientSearchIds, CLIENT_SEARCH_IDS_ERROR, searchClients } from "./src/tools/adguard_find_clients.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
 import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult, queryLogRetryHint } from "./src/query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
@@ -49,6 +50,7 @@ export type Parsed =
     }
   | { kind: "check-host"; json: boolean; instance?: string; host: string; client?: string; qtype?: string }
   | { kind: "clients-list"; json: boolean; instance?: string }
+  | { kind: "clients-find"; json: boolean; instance?: string; ids: string[] }
   | { kind: "rules-list"; json: boolean; instance?: string }
   | { kind: "filters-list"; json: boolean; instance?: string }
   | { kind: "blocked-services-list"; json: boolean; instance?: string }
@@ -78,6 +80,7 @@ AdGuard Home (read-only):
   querylog                     Recent DNS queries
   check-host <host>            Test what AGH would do with a hostname
   clients list                 Configured clients
+  clients find <id> [<id>...]   Find client information by exact IP, CIDR, MAC, or ClientID (1-50 IDs)
   rules list                   Custom user-rules block
   filters list                 Subscribed filter lists
   blocked-services list        Global blocked-services list + schedule
@@ -201,8 +204,15 @@ export function parseArgs(argv: string[]): Parsed {
       ensureNoExtra(args);
       return { kind: "check-host", json, instance, host, client, qtype };
     }
-    case "clients":
-      return parseSub(args, json, instance, "clients", { list: "clients-list" });
+    case "clients": {
+      if (args[0] === "find") {
+        const ids = args.slice(1);
+        ensureNoExtra(ids.filter((id) => id.startsWith("--")));
+        if (!areClientSearchIds(ids)) throw new UsageError(CLIENT_SEARCH_IDS_ERROR);
+        return { kind: "clients-find", json, instance, ids };
+      }
+      return parseSub(args, json, instance, "clients", { list: "clients-list", find: "clients-find" });
+    }
     case "rules":
       return parseSub(args, json, instance, "rules", { list: "rules-list" });
     case "filters":
@@ -338,6 +348,18 @@ function renderCheckHost(r: any): string {
   if (Array.isArray(r.rules) && r.rules.length) lines.push(`rules: ${r.rules.map((x: any) => x.text ?? JSON.stringify(x)).join(", ")}`);
   if (Array.isArray(r.cname) ? r.cname.length : r.cname) lines.push(`cname: ${Array.isArray(r.cname) ? r.cname.join(", ") : r.cname}`);
   if (Array.isArray(r.ip_addrs) && r.ip_addrs.length) lines.push(`ip_addrs: ${r.ip_addrs.join(", ")}`);
+  return lines.join("\n");
+}
+
+function renderClientSearch(r: unknown): string {
+  if (!Array.isArray(r)) return renderKeyVals(r);
+  const lines = [`Client search entries (${r.length}):`];
+  for (const entry of r) {
+    if (!entry || typeof entry !== "object") continue;
+    for (const [id, client] of Object.entries<{ name?: unknown } | null>(entry)) {
+      lines.push(typeof client?.name === "string" && client.name ? `${id}: ${client.name}` : id);
+    }
+  }
   return lines.join("\n");
 }
 
@@ -587,6 +609,10 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       const c = deps.makeClient(parsed.instance);
       const r = await c.get("/control/clients");
       return emit(r, () => renderClients(r), parsed.json);
+    }
+    case "clients-find": {
+      const r = await searchClients(deps.makeClient(parsed.instance), parsed.ids);
+      return emit(r, () => renderClientSearch(r), parsed.json);
     }
     case "rules-list": {
       const c = deps.makeClient(parsed.instance);

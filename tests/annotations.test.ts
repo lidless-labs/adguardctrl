@@ -27,7 +27,7 @@ describe("tool annotations", () => {
       expect(tool.annotations.readOnlyHint, tool.name).toBe(isRead);
       expect(tool.annotations.destructiveHint, tool.name).toBe(!isRead);
     }
-    expect(tools.filter((t) => t.annotations.readOnlyHint)).toHaveLength(22);
+    expect(tools.filter((t) => t.annotations.readOnlyHint)).toHaveLength(23);
   });
 
   it("serves the annotations over tools/list", async () => {
@@ -37,10 +37,14 @@ describe("tool annotations", () => {
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     try {
       const listed = (await client.listTools()).tools;
-      expect(listed).toHaveLength(50);
+      expect(listed).toHaveLength(51);
       const status = listed.find((t) => t.name === "adguard_status");
+      const lookup = listed.find((t) => t.name === "adguard_find_clients");
       const clear = listed.find((t) => t.name === "adguard_clear_query_log");
       expect(status?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(lookup?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(lookup?.inputSchema.additionalProperties).toBe(false);
+      expect(Object.keys(lookup?.inputSchema.properties ?? {}).sort()).toEqual(["ids", "instance"]);
       expect(clear?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     } finally {
       await client.close();
