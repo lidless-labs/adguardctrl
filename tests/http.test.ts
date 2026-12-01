@@ -74,7 +74,7 @@ describe("authenticated Streamable HTTP", () => {
     const url = await start();
     const { client, transport } = await connect(url);
     const result = await client.listTools();
-    expect(result.tools).toHaveLength(50);
+    expect(result.tools).toHaveLength(51);
     expect(result.tools.some((t) => t.name === "adguard_status")).toBe(true);
     const id = transport.sessionId;
     expect(id).toBeTruthy();
@@ -150,7 +150,7 @@ describe("authenticated Streamable HTTP", () => {
   it("accepts a token with surrounding whitespace from a secrets file", async () => {
     const url = await start({ ADGUARD_MCP_HTTP_TOKEN: `  ${TOKEN}\n` });
     const { client } = await connect(url);
-    expect((await client.listTools()).tools).toHaveLength(50);
+    expect((await client.listTools()).tools).toHaveLength(51);
   });
 
   it.each(["-1", "65536", "abc", "3000suffix", "1.5"])("refuses invalid port %s", async (port) => {

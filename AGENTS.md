@@ -9,7 +9,7 @@ It runs `npm run typecheck`, `npm test`, and `npm run build`. Report the actual
 results, paste failures verbatim, and never claim success you did not observe.
 
 ## Project Shape
-- TypeScript MCP server for AdGuard Home and AdGuardHome Sync. It exposes 50 tools across read, safe-write, and destructive tiers.
+- TypeScript MCP server for AdGuard Home and AdGuardHome Sync. It exposes 51 tools across read, safe-write, and destructive tiers.
 - `mcp-server.ts` is the stdio MCP entry point. `index.ts` is the OpenClaw plugin entry point. Both must register tools through `buildAllTools()` in `src/tools/index.ts`.
 - Tool implementations live one per file under `src/tools/`. When adding or removing a tool, update the explicit import/export list in `src/tools/index.ts`; it is the canonical registration list.
 

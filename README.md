@@ -69,7 +69,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 
 ## Tools
 
-**Reads (22):** `adguard_status`, `adguard_stats`, `adguard_query_log`, `adguard_list_filter_lists`, `adguard_list_user_rules`, `adguard_list_clients`, `adguard_list_blocked_services_catalog`, `adguard_check_host`, `adguard_get_blocked_services`, `adguard_get_dns_config`, `adguard_get_safesearch_settings`, `adguard_list_rewrites`, `adguard_get_rewrite_settings`, `adguard_get_access_list`, `adguard_get_querylog_config`, `adguard_get_stats_config`, `adguard_dhcp_status`, `adguard_dhcp_interfaces`, `adguard_tls_status`, `adguard_sync_status`, `adguard_sync_health`, `adguard_sync_logs`.
+**Reads (23):** `adguard_status`, `adguard_stats`, `adguard_query_log`, `adguard_list_filter_lists`, `adguard_list_user_rules`, `adguard_list_clients`, `adguard_find_clients`, `adguard_list_blocked_services_catalog`, `adguard_check_host`, `adguard_get_blocked_services`, `adguard_get_dns_config`, `adguard_get_safesearch_settings`, `adguard_list_rewrites`, `adguard_get_rewrite_settings`, `adguard_get_access_list`, `adguard_get_querylog_config`, `adguard_get_stats_config`, `adguard_dhcp_status`, `adguard_dhcp_interfaces`, `adguard_tls_status`, `adguard_sync_status`, `adguard_sync_health`, `adguard_sync_logs`.
 
 | Tool | Description |
 |---|---|
@@ -79,6 +79,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 | `adguard_list_filter_lists` | Subscribed filter lists with enabled state and rule counts (`GET /control/filtering/status`). |
 | `adguard_list_user_rules` | Custom user rules (`GET /control/filtering/status`). |
 | `adguard_list_clients` | Configured clients with per-client blocked services and tags (`GET /control/clients`). |
+| `adguard_find_clients` | Exact lookup of configured clients by IP address, CIDR, MAC address, or ClientID. Pass 1 to 50 identifiers in `ids`. The read-only `POST /control/clients/search` returns an array with entries keyed by identifier. |
 | `adguard_list_blocked_services_catalog` | Services available for per-client blocking (`GET /control/blocked_services/all`). |
 | `adguard_check_host` | Filter decision, matched rules, CNAME chain, and IPs for a hostname (`GET /control/filtering/check_host`). |
 | `adguard_get_blocked_services` | Global blocked-services list and weekly schedule (`GET /control/blocked_services/get`). |
@@ -185,6 +186,7 @@ adguardctrl stats
 adguardctrl querylog --limit 20 --blocked-only
 adguardctrl check-host youtube.com --client kid-tablet
 adguardctrl clients list
+adguardctrl clients find 192.0.2.10 kid-tablet --json
 adguardctrl filters list
 adguardctrl rewrites list
 adguardctrl dns-config
