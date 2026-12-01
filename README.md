@@ -75,7 +75,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 |---|---|
 | `adguard_status` | Server version, protection state, DNS port, and running state (`GET /control/status`). |
 | `adguard_stats` | 24-hour DNS totals, blocked percentage, top blocked domains, and top clients (`GET /control/stats`). |
-| `adguard_query_log` | Recent DNS queries with client, domain, blocked-only, or response-reason filters (`GET /control/querylog`). Combined client and domain filters search by client on the server and filter domains locally, including IDN forms, with up to 500 entries fetched, reporting when the full fetch batch is returned. |
+| `adguard_query_log` | Recent DNS queries with client, domain, blocked-only, or response-reason filters (`GET /control/querylog`). Pass `next_older_than` from a full page as `older_than` on the next call with the same filters. The upstream `oldest` field is preserved. `next_older_than` is `null` when there is no usable cursor. Combined client and domain filters search by client on the server and filter domains locally, including IDN forms, with up to 500 entries fetched. This mode reports when the full fetch batch is returned and does not support pagination. |
 | `adguard_list_filter_lists` | Subscribed filter lists with enabled state and rule counts (`GET /control/filtering/status`). |
 | `adguard_list_user_rules` | Custom user rules (`GET /control/filtering/status`). |
 | `adguard_list_clients` | Configured clients with per-client blocked services and tags (`GET /control/clients`). |
@@ -193,6 +193,14 @@ adguardctrl sync health             # exit 1 if Sync is not healthy (cron-friend
 adguardctrl status --json           # raw JSON for piping
 adguardctrl status --instance secondary
 ```
+
+To page backward, run `adguardctrl querylog --limit 20` and use the `--older-than` value printed on the last line. Repeat with the same filters and limit until the output says `End of query log.`
+
+```bash
+adguardctrl querylog --limit 20 --older-than '2026-01-01T00:00:00.123456789+02:30'
+```
+
+With `--json`, use the upstream `oldest` timestamp as the cursor when `data` contains exactly the requested number of entries and `oldest` is a valid timestamp with a timezone. If the CLI or MCP reports that the output limit truncated a page, retry with the same cursor and a smaller limit before continuing. At the minimum limit, the CLI and MCP report that the page still exceeds the output cap. Pagination is unavailable when `--client` and `--domain` are used together.
 
 Run `adguardctrl help` for the full command and flag list. `--instance <name>` targets a non-default AdGuard Home box; `--json` emits raw JSON instead of the concise human-readable summary. Exit codes: `0` success, `1` runtime error (backend unreachable / call failed, and `sync health` when not healthy), `2` usage error (unknown command/flag or bad value).
 

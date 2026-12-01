@@ -13,6 +13,7 @@ import {
 import { redact } from "./src/security.ts";
 import { jsonToolResult, UNTRUSTED_DATA_NOTICE } from "./src/tools/_util.ts";
 import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
+import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult, queryLogRetryHint } from "./src/query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
 
 const VERSION = "0.3.2";
@@ -43,6 +44,7 @@ export type Parsed =
       limit: number;
       client?: string;
       domain?: string;
+      olderThan?: string;
       blockedOnly: boolean;
     }
   | { kind: "check-host"; json: boolean; instance?: string; host: string; client?: string; qtype?: string }
@@ -112,6 +114,8 @@ querylog options:
   --domain <name>              Case-insensitive substring of question name
                                Together: client is the server search; domain is matched locally
                                Combined filters report when the full over-fetch batch is returned
+  --older-than <cursor>        ISO 8601 timestamp with a timezone from the previous page
+                               Unavailable with combined --client and --domain filters
   --blocked-only               Only blocked queries
 
 check-host options:
@@ -179,10 +183,15 @@ export function parseArgs(argv: string[]): Parsed {
       const limitStr = takeOption(args, "--limit");
       const client = takeOption(args, "--client");
       const domain = takeOption(args, "--domain");
+      const olderThan = takeOption(args, "--older-than");
       const blockedOnly = takeFlag(args, "--blocked-only");
       ensureNoExtra(args);
       const limit = limitStr === undefined ? 50 : requireInt(limitStr, "--limit", 1, 500);
-      return { kind: "querylog", json, instance, limit, client, domain, blockedOnly };
+      if (olderThan !== undefined) {
+        if (!isQueryLogCursor(olderThan)) throw new UsageError("--older-than must be an ISO 8601 timestamp with a timezone");
+        if (client && domain) throw new UsageError("--older-than cannot be used with both --client and --domain");
+      }
+      return { kind: "querylog", json, instance, limit, client, domain, olderThan, blockedOnly };
     }
     case "check-host": {
       const client = takeOption(args, "--client");
@@ -496,7 +505,7 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
   try {
     return await dispatch(parsed, deps);
   } catch (error) {
-    deps.err(boundedUntrustedText(redact(operatorErrorMessage(error)) as string));
+    deps.err(boundedUntrustedText(redact(operatorErrorMessage(error)) as string).text);
     deps.err(UNTRUSTED_DATA_NOTICE);
     return 1;
   }
@@ -504,23 +513,30 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
 
 type DispatchKind = Exclude<Parsed["kind"], "help" | "version" | "mcp">;
 
-/** Reserve provenance bytes before applying the text cap. */
-function boundedUntrustedText(text: string): string {
+/** Reserve space for provenance and any footer before applying the text cap. */
+function boundedUntrustedText(text: string, reservedBytes = 0): ReturnType<typeof boundText> {
   const escaped = text.replace(/[<>&\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029]/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  return boundText(escaped, DEFAULT_MAX_OUTPUT_BYTES - Buffer.byteLength(UNTRUSTED_DATA_NOTICE) - 1).text;
+  const maxBytes = DEFAULT_MAX_OUTPUT_BYTES - Buffer.byteLength(UNTRUSTED_DATA_NOTICE) - 1 - reservedBytes;
+  return boundText(escaped, maxBytes);
 }
 
 async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: CliDeps): Promise<number> {
-  const emit = (raw: unknown, render: () => string, json: boolean): number => {
+  const emit = (
+    raw: unknown, render: () => string, json: boolean, queryLog?: { footer: string; limit: number },
+  ): number => {
     if (json) {
-      const result = jsonToolResult(raw);
+      const result = queryLog ? queryLogJsonResult(raw, queryLog.limit) : jsonToolResult(raw);
       // Keep --json parseable even when the original response is too large.
       deps.out(result.structuredContent?.truncated
         ? JSON.stringify(result.structuredContent, null, 2) : result.content[0].text);
       deps.err(UNTRUSTED_DATA_NOTICE);
     } else {
-      deps.out(`${UNTRUSTED_DATA_NOTICE}\n${boundedUntrustedText(render())}`);
+      const footer = queryLog?.footer ?? "";
+      const retryFooter = queryLog ? `\n${queryLogRetryHint(queryLog.limit)}` : "";
+      const reservedBytes = Math.max(Buffer.byteLength(footer), Buffer.byteLength(retryFooter));
+      const page = boundedUntrustedText(render(), reservedBytes);
+      deps.out(`${UNTRUSTED_DATA_NOTICE}\n${page.text}${page.truncated ? retryFooter : footer}`);
     }
     return 0;
   };
@@ -542,6 +558,7 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
       const combinedFilters = Boolean(parsed.client && parsed.domain);
       const fetchLimit = combinedFilters ? queryLogFetchLimit(parsed.limit) : parsed.limit;
       params.set("limit", String(fetchLimit));
+      if (parsed.olderThan !== undefined) params.set("older_than", parsed.olderThan);
       if (parsed.blockedOnly) for (const reason of BLOCKED_REASONS) params.append("reason", reason);
       if (combinedFilters) {
         // AdGuard Home matches the client term before it anonymizes IPs, so the server handles client and the domain is filtered locally.
@@ -550,7 +567,11 @@ async function dispatch(parsed: Extract<Parsed, { kind: DispatchKind }>, deps: C
         params.set("search", parsed.client || parsed.domain!);
       }
       const response = await c.get(`/control/querylog?${params.toString()}`) as Record<string, any>;
-      if (!combinedFilters) return emit(response, () => renderQuerylog(response), parsed.json);
+      if (!combinedFilters) {
+        const next = nextQueryLogCursor(response, parsed.limit);
+        const footer = next === null ? "\nEnd of query log." : `\nNext page: --older-than ${next}`;
+        return emit(response, () => renderQuerylog(response), parsed.json, { footer, limit: parsed.limit });
+      }
       const r = filterCombinedQueryLog(response, parsed.client!, parsed.domain!, parsed.limit, fetchLimit);
       return emit(r, () => renderQuerylog(r), parsed.json);
     }
