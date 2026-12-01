@@ -33,7 +33,7 @@ export function createAdguardFindClientsTool(getClient: ClientFactory) {
   return {
     name: "adguard_find_clients",
     label: "adguard: find clients",
-    description: "Find configured client records by exact IP address, CIDR, MAC address, or ClientID via POST /control/clients/search.",
+    description: "Find client information by exact IP address, CIDR, MAC address, or ClientID via POST /control/clients/search.",
     parameters: Schema,
     execute: async (_id: string, raw: Record<string, unknown>) => {
       const { ids, instance } = raw;

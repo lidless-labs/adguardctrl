@@ -80,7 +80,7 @@ AdGuard Home (read-only):
   querylog                     Recent DNS queries
   check-host <host>            Test what AGH would do with a hostname
   clients list                 Configured clients
-  clients find <id> [<id>...]   Find configured clients by exact IP, CIDR, MAC, or ClientID (1-50 IDs)
+  clients find <id> [<id>...]   Find client information by exact IP, CIDR, MAC, or ClientID (1-50 IDs)
   rules list                   Custom user-rules block
   filters list                 Subscribed filter lists
   blocked-services list        Global blocked-services list + schedule
@@ -353,7 +353,7 @@ function renderCheckHost(r: any): string {
 
 function renderClientSearch(r: unknown): string {
   if (!Array.isArray(r)) return renderKeyVals(r);
-  const lines = [`Client search results (${r.length}):`];
+  const lines = [`Client search entries (${r.length}):`];
   for (const entry of r) {
     if (!entry || typeof entry !== "object") continue;
     for (const [id, client] of Object.entries<{ name?: unknown } | null>(entry)) {

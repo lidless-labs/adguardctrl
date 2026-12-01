@@ -144,7 +144,15 @@ describe("run", () => {
   it("summarizes an empty client lookup in human-readable output", async () => {
     const { out, deps } = capture({ post: vi.fn().mockResolvedValue([]) });
     expect(await run(["clients", "find", "missing"], deps)).toBe(0);
-    expect(out[0]).toContain("Client search results (0)");
+    expect(out[0]).toContain("Client search entries (0)");
+  });
+
+  it("prints an unnamed upstream entry for an unknown IP", async () => {
+    const address = "192.0.2.11";
+    const payload = [{ [address]: { name: "", ids: [address], disallowed: false } }];
+    const { out, deps } = capture({ post: vi.fn().mockResolvedValue(payload) });
+    expect(await run(["clients", "find", address], deps)).toBe(0);
+    expect(out[0].split("\n").slice(-2)).toEqual(["Client search entries (1):", address]);
   });
 
   it("returns a parseable truncation result for an oversized client lookup", async () => {

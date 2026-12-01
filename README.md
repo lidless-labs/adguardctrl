@@ -79,7 +79,7 @@ Once connected, ask your client to call `adguard_status` to confirm it can reach
 | `adguard_list_filter_lists` | Subscribed filter lists with enabled state and rule counts (`GET /control/filtering/status`). |
 | `adguard_list_user_rules` | Custom user rules (`GET /control/filtering/status`). |
 | `adguard_list_clients` | Configured clients with per-client blocked services and tags (`GET /control/clients`). |
-| `adguard_find_clients` | Exact lookup of configured clients by IP address, CIDR, MAC address, or ClientID. Pass 1 to 50 identifiers in `ids`. The read-only `POST /control/clients/search` returns an array with entries keyed by identifier. |
+| `adguard_find_clients` | Exact lookup of client information by IP address, CIDR, MAC address, or ClientID. Pass 1 to 50 identifiers in `ids`. The read-only `POST /control/clients/search` returns entries keyed by identifier. A valid unknown IP can return an entry without a client name. |
 | `adguard_list_blocked_services_catalog` | Services available for per-client blocking (`GET /control/blocked_services/all`). |
 | `adguard_check_host` | Filter decision, matched rules, CNAME chain, and IPs for a hostname (`GET /control/filtering/check_host`). |
 | `adguard_get_blocked_services` | Global blocked-services list and weekly schedule (`GET /control/blocked_services/get`). |
