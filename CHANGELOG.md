@@ -7,19 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Combined query-log client and domain filters now return the entries that match both. The client is sent as the server search term, so anonymized IPs and client names still match, and the domain is filtered locally with case-insensitive substrings, quoted exact matches and IDN forms. Full over-fetch batches are marked as truncated.
+## [0.4.0] - 2026-12-02
 
-### Changed
-- Bumped `@lidless-labs/effect-operator-kit` to `1505318b2625fc273c51018389e2c61677e073d7`. Tool results, including error results, are now capped at 90,000 UTF-8 bytes. An oversize result is cut with a `[truncated: output was N bytes, limit is M bytes ...]` marker and carries `structuredContent: { truncated: true, ... }`. Results under the cap keep the existing content-only, 2-space JSON shape.
-- `tools/list` now carries tool annotations. All Tier-1 reads declare `readOnlyHint: true`. Every Tier-2 write and Tier-3 destructive tool declares `destructiveHint: true`, so clients that prompt on destructive tools prompt on all of them. `buildAllTools` throws at startup if a tool has no entry in `src/tools/annotations.ts`.
+### Breaking
+- MCP tool results now include a second text block with an untrusted-data provenance notice. Read the payload from the first text block and check `structuredContent.truncated` before parsing it as JSON.
+- CLI `--json` outputs a JSON truncation object in place of an oversized response. Check for the truncation metadata (`truncated: true`, `originalBytes`, and `maxBytes`) before reading payload fields. For paginated query logs, keep the same cursor and follow the retry hint.
 
 ### Added
 - Read SafeBrowsing and parental filtering status with `adguard_get_filtering_toggles` or `adguardctrl filtering-toggles`. Change parental filtering with `adguard_toggle_parental` and explicit confirmation.
-- Exact lookup of client information by IP address, CIDR, MAC address, or ClientID via `adguard_find_clients` and `adguardctrl clients find`.
-- Query-log pagination via `older_than` in MCP and `--older-than` in the CLI. MCP returns `next_older_than` on full pages with a usable cursor. The CLI prints the next flag or an end message in human-readable output and preserves the upstream JSON with `--json`.
-- Tool annotations registry (`src/tools/annotations.ts`) built on the kit's `annotationsFromTiers` and `assertNoDrift`.
-- CI workflow (`.github/workflows/ci.yml`) that runs `npm run typecheck`, `npm test`, and `npm run build` on pull requests targeting `master`.
+- Look up clients by exact IP address, CIDR, MAC address, or ClientID with `adguard_find_clients` or `adguardctrl clients find`.
+- Page backward through query logs with MCP `older_than` or CLI `--older-than`. MCP returns `next_older_than` on full pages with a usable cursor. Human-readable CLI output prints the next flag or an end message. CLI JSON preserves the upstream response for pages within the output cap. Pagination is unavailable with combined client and domain filters.
+- Pull request CI targeting `master` runs type checking, tests, and the build.
+
+### Changed
+- `tools/list` now includes annotations. Tier-1 reads declare `readOnlyHint: true`, and Tier-2 writes and Tier-3 destructive tools declare `destructiveHint: true`. Filter-list operations that fetch remote URLs declare `openWorldHint: true`. Tool registration checks that the annotation registry covers every tool.
+- MCP tool results, including errors, are capped at 90,000 UTF-8 bytes. Oversized results carry a truncation marker and structured truncation metadata. CLI JSON puts the provenance notice on stderr. Human-readable CLI output labels upstream data, escapes terminal control characters, and applies an output cap.
+- Streamable HTTP uses the shared server from `@lidless-labs/effect-operator-kit`, with exact route matching and idle expiry for open event streams.
+- The npm publish job requires a version tag ref, including on manual dispatch.
+
+### Fixed
+- Combined query-log filters send the client term to AdGuard Home so client names and anonymized IPs can still match. The domain filter runs locally and supports case-insensitive substring, quoted exact, and IDN matching. A full over-fetch batch signals that more matches may exist.
+- AdGuard Home and Sync requests reject redirects and enforce response size and time limits. Retries apply only to reads on transport errors, timeouts, or server errors.
+- Updated runtime Hono and cross-spawn resolutions and pinned the development OpenClaw dependency to 2026.9.2.
 
 ## [0.3.2] - 2026-10-19
 

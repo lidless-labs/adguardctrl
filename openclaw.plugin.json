@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "adguard",
   "name": "AdGuard",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "AdGuard Home and AdGuardHome Sync tools with three-tier write gating.",
   "entry": "./dist/index.js",
   "activation": {
