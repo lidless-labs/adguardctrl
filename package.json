@@ -1,6 +1,6 @@
 {
   "name": "@solomonneas/adguard-mcp",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Operator control CLI for AdGuard Home with an MCP adapter",
   "type": "module",
   "openclaw": {

@@ -18,7 +18,7 @@ import { redactTlsSecrets } from "./src/tools/adguard_tls_status.ts";
 import { isQueryLogCursor, nextQueryLogCursor, queryLogJsonResult, queryLogRetryHint } from "./src/query-log-cursor.ts";
 import { filterCombinedQueryLog, queryLogFetchLimit } from "./src/query-log-filter.ts";
 
-const VERSION = "0.3.2";
+const VERSION = "0.4.0";
 
 export class UsageError extends Error {}
 
