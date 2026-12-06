@@ -68,7 +68,16 @@
     "adguardctrl",
     "dns",
     "mcp",
-    "model-context-protocol"
+    "model-context-protocol",
+    "adguard-mcp",
+    "dns-filtering",
+    "ad-blocking",
+    "homelab",
+    "self-hosted",
+    "cli",
+    "mcp-server",
+    "claude-code",
+    "lidless-labs"
   ],
   "repository": {
     "type": "git",
@@ -84,5 +93,6 @@
       "undici": "^8.12.3",
       "zod": "^4.6.7"
     }
-  }
+  },
+  "mcpName": "io.github.lidless-labs/adguardctrl"
 }

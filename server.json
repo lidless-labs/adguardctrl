@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lidless-labs/adguardctrl",
+  "title": "AdGuard Home CLI & MCP Server",
+  "description": "AdGuard Home CLI and MCP server for DNS filtering, rewrites, and clients with confirm-gated writes.",
+  "version": "0.4.0",
+  "websiteUrl": "https://lidless.dev/adguard-mcp",
+  "repository": {
+    "url": "https://github.com/lidless-labs/adguardctrl",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@solomonneas/adguard-mcp",
+      "version": "0.4.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "ADGUARD_URL",
+          "description": "Configuration value for ADGUARD_URL",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "ADGUARD_USERNAME",
+          "description": "Configuration value for ADGUARD_USERNAME",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "ADGUARD_PASSWORD",
+          "description": "Configuration value for ADGUARD_PASSWORD",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

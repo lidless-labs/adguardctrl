@@ -411,6 +411,27 @@ HTTP, with the bearer token supplied from the named variable.
 the server's upstream configuration and HTTP token. The unit uses
 `NoNewPrivileges=true`, `PrivateTmp=true`, and `UMask=0077`.
 
+## FAQ
+
+**Can an AI agent disable AdGuard Home DNS filtering without confirmation?**
+No. Writes are split into safe-write and destructive tiers, and destructive actions stay gated behind explicit confirm flags.
+
+**Does `adguardctrl` require a background daemon?**
+No. Run `adguardctrl` directly from cron or a shell, or invoke `npx -y @solomonneas/adguard-mcp` over stdio from Claude Code, Claude Desktop, Cursor, or Codex.
+
+**How does `adguardctrl` compare to other AdGuard Home MCP servers?**
+Unlike single-purpose MCP wrappers such as `mcp-adguard-home` or `adguardhome-mcp-rs`, `adguardctrl` ships both a typed shell CLI and a stdio MCP adapter with explicit write-tier gates and secret redaction.
+
+## Part of Lidless Labs
+
+`adguardctrl` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs)). Related homelab and network tools:
+
+- [proxmox-mcp](https://github.com/lidless-labs/proxmox-mcp) - Proxmox VE MCP server and CLI with gated writes
+- [librenmsctrl](https://github.com/lidless-labs/librenmsctrl) - LibreNMS devices, ports, and alerts over CLI and MCP
+- [immichctrl](https://github.com/lidless-labs/immichctrl) - Immich photo library CLI and MCP server, writes off by default
+- [jellyctrl](https://github.com/lidless-labs/jellyctrl) - Jellyfin media server CLI and MCP server with gated writes
+- [eero-cli](https://github.com/lidless-labs/eero-cli) - Python CLI for the eero mesh Wi-Fi API
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
