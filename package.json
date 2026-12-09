@@ -39,7 +39,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@sinclair/typebox": "^0.34.0",
-    "effect": "^3.21.4"
+    "effect": "^4.1.7"
   },
   "peerDependencies": {
     "openclaw": "^2026.4.22"
@@ -51,12 +51,12 @@
   },
   "devDependencies": {
     "@lidless-labs/effect-operator-kit": "github:lidless-labs/effect-operator-kit#f4f674f42688bbf88af89861c8675638c91a8fce",
-    "@types/node": "^25.6.2",
-    "openclaw": "2026.9.2",
-    "tsup": "^8.4.0",
+    "@types/node": "^26.6.11",
+    "openclaw": "2026.11.13",
+    "tsup": "^9.0.0",
     "tsx": "^4.19.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.5"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=20"
